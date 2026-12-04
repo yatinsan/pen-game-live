@@ -1,11 +1,11 @@
 import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { DESK_D, DESK_THICK, DESK_W, FLOOR_Y } from '../game/constants'
+import { Classroom } from './Classroom'
 import { useClassroomTextures } from './textures'
 
 const LEG = 0.12
 const FRAME = '#55625a'
 const SHELF_Y = -1.1
-const WALL_Z = -9
 
 export function Desk() {
   const tex = useClassroomTextures()
@@ -76,28 +76,7 @@ export function Desk() {
         <meshStandardMaterial map={tex?.paper ?? null} color={tex ? '#ffffff' : '#fbf8ee'} roughness={0.95} />
       </mesh>
 
-      {/* ---- classroom ---- */}
-      <RigidBody type="fixed" colliders={false}>
-        <CuboidCollider args={[30, 0.5, 30]} position={[0, FLOOR_Y - 0.5, 0]} friction={0.9} />
-        <mesh key={tex ? 'floor-tex' : 'floor'} position={[0, FLOOR_Y, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <planeGeometry args={[60, 60]} />
-          <meshStandardMaterial map={tex?.floor ?? null} color={tex ? '#ffffff' : '#cfc6ae'} roughness={0.9} />
-        </mesh>
-      </RigidBody>
-
-      <mesh position={[0, 4, WALL_Z]}>
-        <planeGeometry args={[60, 20]} />
-        <meshStandardMaterial color="#eadfc4" roughness={1} />
-      </mesh>
-      {/* green lower wall strip */}
-      <mesh position={[0, FLOOR_Y + 1.2, WALL_Z + 0.01]}>
-        <planeGeometry args={[60, 2.4]} />
-        <meshStandardMaterial color="#9db59b" roughness={1} />
-      </mesh>
-      <mesh key={tex ? 'board-tex' : 'board'} position={[0, 0.35, WALL_Z + 0.02]}>
-        <planeGeometry args={[11, 4.8]} />
-        <meshStandardMaterial map={tex?.board ?? null} color={tex ? '#ffffff' : '#2f4a3a'} roughness={0.9} />
-      </mesh>
+      <Classroom tex={tex} />
     </>
   )
 }

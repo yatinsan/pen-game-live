@@ -37,11 +37,17 @@ interface LobbyState {
 }
 
 const NAME_KEY = 'penfight.name'
-const defaultName = () => localStorage.getItem(NAME_KEY) || `Player${Math.floor(100 + Math.random() * 900)}`
+export const MIN_NAME = 2
+/** The saved name, unless it's one of the old auto-generated "Player123" names. */
+function savedName() {
+  const n = (localStorage.getItem(NAME_KEY) ?? '').trim()
+  return n.length >= MIN_NAME && !/^Player\d{3}$/.test(n) ? n : ''
+}
+export const hasSavedName = () => savedName() !== ''
 
 export const useLobby = create<LobbyState>(() => ({
   me: null,
-  name: defaultName(),
+  name: savedName(),
   connected: false,
   players: [],
   incoming: [],
@@ -131,13 +137,13 @@ export function setName(raw: string) {
   const name = raw.slice(0, 16)
   useLobby.setState({ name })
   const clean = name.trim()
-  if (!clean) return
+  if (clean.length < MIN_NAME) return
   localStorage.setItem(NAME_KEY, clean)
   const { me } = useLobby.getState()
   if (me) update(presenceRef(me), { name: clean }).catch(() => {})
 }
 
-const myName = () => useLobby.getState().name.trim() || 'Player'
+const myName = () => useLobby.getState().name.trim() || savedName() || 'Student'
 
 export async function invite(p: OnlinePlayer) {
   const { me, outgoing } = useLobby.getState()

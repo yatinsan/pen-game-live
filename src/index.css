@@ -217,3 +217,8 @@ input:focus { border-bottom-color: var(--ink); }
   h1 { font-size: 38px; }
   .card { padding-left: 50px; }
 }
+
+/* ---- name gate ---- */
+.name-gate .big-name { font: 26px var(--marker); color: var(--ink); margin: 22px 0 18px; display: flex; align-items: baseline; gap: 10px; }
+.name-gate .big-name input { flex: 1; font-size: 30px; }
+.name-gate button[disabled] { opacity: 0.45; cursor: not-allowed; }

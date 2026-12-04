@@ -7,7 +7,9 @@ import {
   cancelInvite,
   declineInvite,
   dismissDeclined,
+  hasSavedName,
   invite,
+  MIN_NAME,
   setName,
   startLobby,
   useLobby,
@@ -22,10 +24,13 @@ export function Home() {
   const busy = useOnline((s) => s.busy)
   const inRoomWithOpponent = useOnline((s) => !!s.code && Object.keys(s.players).length === 2)
   const [copied, setCopied] = useState(false)
+  // Nobody shows up in class until they've written their own name.
+  const [joined, setJoined] = useState(hasSavedName)
+  const [draft, setDraft] = useState(name)
 
   useEffect(() => {
-    if (onlineAvailable) startLobby()
-  }, [])
+    if (onlineAvailable && joined) startLobby()
+  }, [joined])
 
   if (mode !== 'menu' && mode !== 'lobby') return null
   if (mode === 'lobby' && inRoomWithOpponent) return null // pen select is showing
@@ -43,6 +48,44 @@ export function Home() {
     )
   }
 
+  if (!joined) {
+    const ok = draft.trim().length >= MIN_NAME
+    return (
+      <div className="overlay">
+        <form
+          className="card home name-gate"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!ok) return
+            setName(draft.trim())
+            setJoined(true)
+          }}
+        >
+          <h1>
+            Pen <span>Fight</span>
+          </h1>
+          <p className="muted">Before you come in, write your name on the paper.</p>
+          <label className="name-field big-name">
+            Name:
+            <input
+              autoFocus
+              value={draft}
+              maxLength={16}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="your name"
+              autoComplete="nickname"
+            />
+          </label>
+          <button type="submit" className="wide" disabled={!ok}>
+            Enter class ✎
+          </button>
+          <p className="muted small">{ok ? 'Other players will see this name.' : `At least ${MIN_NAME} letters.`}</p>
+        </form>
+      </div>
+    )
+  }
+
+  const nameOk = name.trim().length >= MIN_NAME
   const shareLink = location.origin + location.pathname
   const idle = players.filter((p) => p.state === 'idle').length
 
@@ -58,8 +101,10 @@ export function Home() {
 
         <label className="name-field">
           Your name
-          <input value={name} maxLength={16} onChange={(e) => setName(e.target.value)} placeholder="Player" />
+          <input value={name} maxLength={16} onChange={(e) => setName(e.target.value)} placeholder="your name" />
         </label>
+
+        {!nameOk && <p className="error small">Write your name (at least {MIN_NAME} letters) to invite someone.</p>}
 
         <div className="list-head">
           <span>
@@ -93,7 +138,7 @@ export function Home() {
               </span>
               <button
                 className="small-btn"
-                disabled={p.state !== 'idle' || !!outgoing || busy}
+                disabled={p.state !== 'idle' || !!outgoing || busy || !nameOk}
                 onClick={() => invite(p)}
               >
                 Pass a note
@@ -143,7 +188,7 @@ export function Home() {
                 </h2>
                 <p className="note-text">“Pen fight? ✎”</p>
                 <div className="row">
-                  <button disabled={busy} onClick={() => acceptInvite(inv)}>
+                  <button disabled={busy || !nameOk} onClick={() => acceptInvite(inv)}>
                     Yes!
                   </button>
                   <button className="ghost" onClick={() => declineInvite(inv)}>

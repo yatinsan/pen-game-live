@@ -250,9 +250,94 @@ export function drawFloor() {
   return c
 }
 
+export function drawWindowView() {
+  const W = 512
+  const H = 640
+  const [c, g] = canvas(W, H)
+  const r = rng(19)
+  const sky = g.createLinearGradient(0, 0, 0, H)
+  sky.addColorStop(0, '#8cc4ee')
+  sky.addColorStop(0.7, '#d9eefa')
+  sky.addColorStop(1, '#f4f1dc')
+  g.fillStyle = sky
+  g.fillRect(0, 0, W, H)
+  // clouds
+  g.fillStyle = 'rgba(255,255,255,0.85)'
+  for (let i = 0; i < 5; i++) {
+    const cx = r() * W
+    const cy = 60 + r() * 220
+    for (let k = 0; k < 4; k++) {
+      g.beginPath()
+      g.ellipse(cx + k * 34 - 50, cy + (k % 2) * 10, 46, 26, 0, 0, Math.PI * 2)
+      g.fill()
+    }
+  }
+  // far hills + school yard trees
+  g.fillStyle = '#9cc28a'
+  g.beginPath()
+  g.moveTo(0, H)
+  for (let x = 0; x <= W; x += 32) g.lineTo(x, 470 + Math.sin(x / 90) * 30)
+  g.lineTo(W, H)
+  g.fill()
+  for (let i = 0; i < 4; i++) {
+    const tx = 40 + i * 140 + r() * 40
+    g.fillStyle = '#6b4a2e'
+    g.fillRect(tx - 7, 470, 14, 120)
+    g.fillStyle = i % 2 ? '#5d9a4f' : '#4f8b45'
+    g.beginPath()
+    g.arc(tx, 450, 60 + r() * 20, 0, Math.PI * 2)
+    g.fill()
+  }
+  g.fillStyle = '#c9b38a'
+  g.fillRect(0, 590, W, 50)
+  return c
+}
+
+export function drawCorkboard() {
+  const W = 1024
+  const H = 640
+  const [c, g] = canvas(W, H)
+  const r = rng(23)
+  g.fillStyle = '#7a5530'
+  g.fillRect(0, 0, W, H)
+  g.fillStyle = '#c89a62'
+  g.fillRect(24, 24, W - 48, H - 48)
+  for (let i = 0; i < 4000; i++) {
+    g.fillStyle = `rgba(${r() > 0.5 ? '90,55,20' : '240,210,160'},${0.15 + r() * 0.25})`
+    g.fillRect(24 + r() * (W - 48), 24 + r() * (H - 48), 2, 2)
+  }
+  const notes: [string, string, number, number, number, number][] = [
+    ['#fff59a', 'SPELLING\nTEST FRI', 70, 60, 230, 200],
+    ['#ffffff', 'Class rules\n1. Be kind\n2. Raise hand\n3. No pen\n   fights :)', 340, 50, 260, 300],
+    ['#ffc6d9', 'Art club\n3:30', 650, 70, 200, 170],
+    ['#bfe3ff', 'Lunch menu\nMon: pasta\nTue: tacos', 90, 320, 250, 220],
+    ['#c9f2c0', 'Field trip!\nZoo - Dec 12', 640, 300, 280, 200],
+  ]
+  for (const [bg, text, x, y, w, h] of notes) {
+    g.save()
+    g.translate(x + w / 2, y + h / 2)
+    g.rotate((r() - 0.5) * 0.12)
+    g.fillStyle = 'rgba(0,0,0,0.18)'
+    g.fillRect(-w / 2 + 5, -h / 2 + 6, w, h)
+    g.fillStyle = bg
+    g.fillRect(-w / 2, -h / 2, w, h)
+    g.fillStyle = '#233a78'
+    g.font = '34px "Patrick Hand"'
+    text.split('\n').forEach((line, i) => g.fillText(line, -w / 2 + 16, -h / 2 + 44 + i * 38))
+    g.fillStyle = ['#d33', '#25c', '#2a2', '#e90'][Math.floor(r() * 4)]
+    g.beginPath()
+    g.arc(0, -h / 2 + 12, 9, 0, Math.PI * 2)
+    g.fill()
+    g.restore()
+  }
+  return c
+}
+
 /** Builds the textures once the handwriting font has loaded (so canvas text uses it). */
+export type ClassroomTextures = Record<'paper' | 'board' | 'wood' | 'floor' | 'window' | 'cork', Texture>
+
 export function useClassroomTextures() {
-  const [tex, setTex] = useState<Record<'paper' | 'board' | 'wood' | 'floor', Texture> | null>(null)
+  const [tex, setTex] = useState<Record<'paper' | 'board' | 'wood' | 'floor' | 'window' | 'cork', Texture> | null>(null)
   useEffect(() => {
     let alive = true
     Promise.all([document.fonts.load('48px "Patrick Hand"'), document.fonts.ready])
@@ -263,7 +348,9 @@ export function useClassroomTextures() {
           paper: toTexture(drawNotebookPaper()),
           board: toTexture(drawChalkboard()),
           wood: toTexture(drawDeskWood()),
-          floor: toTexture(drawFloor(), [24, 24]),
+          floor: toTexture(drawFloor(), [16, 12]),
+          window: toTexture(drawWindowView()),
+          cork: toTexture(drawCorkboard()),
         })
       })
     return () => {

@@ -18,9 +18,12 @@ export function GameScene() {
   return (
     <Canvas shadows camera={{ position: [0, 7, 9.5], fov: 45 }} style={{ touchAction: 'none' }}>
       <color attach="background" args={['#eadfc4']} />
-      <fog attach="fog" args={['#eadfc4', 22, 45]} />
+      <fog attach="fog" args={['#eadfc4', 30, 70]} />
       {/* warm afternoon light through the classroom window */}
       <hemisphereLight args={['#fff3dd', '#8a7a60', 0.9]} />
+      {/* ceiling lights fill the room so the walls don't fall into shadow */}
+      <ambientLight color="#fff6e6" intensity={0.55} />
+      <pointLight position={[0, 10.5, 2]} color="#fffaf0" intensity={60} distance={40} decay={1.6} />
       <directionalLight
         position={[-6, 11, 5]}
         color="#ffe2b0"
@@ -57,7 +60,8 @@ export function GameScene() {
         enabled={!dragging}
         enablePan={false}
         minDistance={6}
-        maxDistance={18}
+        maxDistance={12.5}
+        minPolarAngle={0.3}
         maxPolarAngle={1.35}
         target={[0, 0, -0.5]}
       />

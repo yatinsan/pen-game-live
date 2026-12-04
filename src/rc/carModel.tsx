@@ -4,7 +4,7 @@
  */
 import { useMemo, type ReactNode } from 'react'
 import { CanvasTexture, ExtrudeGeometry, Quaternion, Shape, SRGBColorSpace, Vector3, type MeshStandardMaterial } from 'three'
-import type { CarSpec, CarType } from './cars'
+import { CAR_SPECS, wheelSetup, type CarSpec, type CarType } from './cars'
 
 const RUBBER = '#1c1c20'
 const PLASTIC = '#2a2a30'
@@ -447,4 +447,22 @@ export function CarBody({ type, ...props }: BodyProps & { type: CarType }) {
   if (type === 'racer') return <Racer {...props} />
   if (type === 'buggy') return <Buggy {...props} />
   return <Truck {...props} />
+}
+
+/** A whole car with no physics, standing on y = 0 (for the garage preview). */
+export function CarDisplay({ type, color, number = 1 }: { type: CarType; color: string; number?: number }) {
+  const spec = CAR_SPECS[type]
+  const wheel = wheelSetup(type, spec)
+  return (
+    <group>
+      <CarBody type={type} spec={spec} color={color} number={number} onTail={() => {}} />
+      {[-1, 1].flatMap((sz) =>
+        [-1, 1].map((sx) => (
+          <group key={`${sx}${sz}`} position={[sx * wheel.x, wheel.r, sz * wheel.z]} rotation={[0, sz > 0 ? 0.3 : 0, 0]}>
+            <WheelModel r={wheel.r} width={wheel.width} side={sx} knobby={wheel.knobby} color={color} />
+          </group>
+        )),
+      )}
+    </group>
+  )
 }

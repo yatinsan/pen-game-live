@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { MAX_PLAYERS } from '../game/constants'
 import { onlineAvailable, usingEmulator } from '../net/firebase'
 import { NumberPick, WinsPicker } from '../ui/controls'
-import { CAR_COLORS, CAR_ORDER, CAR_SPECS, type CarChoice } from './cars'
+import { CarShowroom } from './CarShowroom'
+import { CAR_SPECS, type CarChoice } from './cars'
 import {
   hostRcRoom,
   joinRcRoom,
@@ -120,90 +121,83 @@ export function RoomPanel() {
         : `Starts when everyone is ready. Waiting for ${waiting.map(([, p]) => p.name).join(', ')}.`
 
   return (
-    <div className="select-panel rc-setup">
-      <div className="select-head">
-        <h2>
-          {title}
-          <button
-            className="ghost small-btn code-btn"
-            title="Copy the room code"
-            onClick={() => {
-              navigator.clipboard?.writeText(code ?? '')
-              setCopied(true)
-              setTimeout(() => setCopied(false), 1200)
-            }}
-          >
-            {copied ? 'copied!' : code}
-          </button>
-        </h2>
-        <span className="row tight">
-          <LinkBadge />
-          <button className="ghost small-btn" onClick={() => leaveRcRoom()}>
-            Leave
-          </button>
-        </span>
+    <div className="rc-room">
+      <header className="rc-room-head">
+        <h2>{title}</h2>
+        <button
+          className="ghost small-btn code-btn"
+          title="Copy the room code"
+          onClick={() => {
+            navigator.clipboard?.writeText(code ?? '')
+            setCopied(true)
+            setTimeout(() => setCopied(false), 1200)
+          }}
+        >
+          {copied ? 'copied!' : code}
+        </button>
+        <span className="grow" />
+        <LinkBadge />
+        <button className="ghost small-btn" onClick={() => leaveRcRoom()}>
+          Leave
+        </button>
+      </header>
+
+      <div className="rc-room-body">
+        <section className="rc-room-garage">
+          <h3>Your car</h3>
+          <CarShowroom choice={myCar} onChange={setMyCar} taken={taken} disabled={ready} />
+        </section>
+
+        <section className="rc-room-side">
+          <h3>
+            Drivers <small>{seats.length} / {MAX_PLAYERS}</small>
+          </h3>
+          <ul className="driver-list">
+            {seats.map((s, i) => {
+              const p = s.uid ? players[s.uid] : undefined
+              const isReady = !!p && p.ready === lobbyId
+              return (
+                <li key={s.uid ?? `cpu${i}`} className={s.uid === uid ? 'me' : ''} style={{ ['--pc' as string]: s.car.color }}>
+                  <span className="chip" />
+                  <span className="who">
+                    <b>{s.name}</b>
+                    <small>
+                      {CAR_SPECS[s.car.type].name}
+                      {s.uid === hostId ? ' · host' : ''}
+                      {s.uid === uid ? ' · you' : ''}
+                    </small>
+                  </span>
+                  {s.cpu ? <span className="pill cpu">CPU</span> : <span className={`pill ${isReady ? 'on' : ''}`}>{isReady ? 'Ready ✓' : 'Not ready'}</span>}
+                </li>
+              )
+            })}
+          </ul>
+
+          <h3>Match</h3>
+          <div className="match-settings">
+            <div className="setting-row">
+              <span>Wins needed</span>
+              <WinsPicker value={winsNeeded} onChange={setRcWins} disabled={!host} />
+            </div>
+            {host ? (
+              <div className="setting-row">
+                <span>CPU cars</span>
+                <NumberPick from={0} to={Math.max(0, MAX_PLAYERS - humans)} value={Math.min(cpus, MAX_PLAYERS - humans)} onChange={setRcCpus} />
+              </div>
+            ) : (
+              <p className="muted small">The host picks the wins needed and CPU cars.</p>
+            )}
+          </div>
+          {error && <p className="error">{error}</p>}
+        </section>
       </div>
 
-      <ul className="seats rc-seats">
-        {seats.map((s, i) => {
-          const p = s.uid ? players[s.uid] : undefined
-          return (
-            <li key={s.uid ?? `cpu${i}`} className={`seat ${s.uid === uid ? 'me' : ''}`} style={{ ['--pc' as string]: s.car.color }}>
-              <span className="swatch mini" style={{ background: s.car.color }} />
-              <b>{s.name}</b>
-              {s.uid === hostId && <small className="muted">host</small>}
-              <small className="muted">{s.cpu ? 'CPU' : CAR_SPECS[s.car.type].name}</small>
-              {!s.cpu && <span className={`ready-tag ${p?.ready === lobbyId ? 'on' : ''}`}>{p?.ready === lobbyId ? 'ready ✓' : 'not ready'}</span>}
-            </li>
-          )
-        })}
-      </ul>
-
-      <div className="local-count">
-        Wins needed: <WinsPicker value={winsNeeded} onChange={setRcWins} disabled={!host} />
-      </div>
-      {host && (
-        <div className="local-count">
-          CPU cars: <NumberPick from={0} to={Math.max(0, MAX_PLAYERS - humans)} value={Math.min(cpus, MAX_PLAYERS - humans)} onChange={setRcCpus} />
-        </div>
-      )}
-
-      <div className="car-pick">
-        <span className="pick-label">Your car:</span>
-        {CAR_ORDER.map((t) => (
-          <button
-            key={t}
-            type="button"
-            className={`small-btn ${myCar.type === t ? '' : 'ghost'}`}
-            title={CAR_SPECS[t].blurb}
-            disabled={ready}
-            onClick={() => setMyCar({ ...myCar, type: t })}
-          >
-            {CAR_SPECS[t].name}
-          </button>
-        ))}
-        <span className="colors inline">
-          {CAR_COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className={`swatch ${myCar.color === c ? 'picked' : ''} ${taken.has(c) ? 'taken' : ''}`}
-              style={{ background: c }}
-              disabled={ready || taken.has(c)}
-              onClick={() => setMyCar({ ...myCar, color: c })}
-            />
-          ))}
-        </span>
-      </div>
-      <p className="muted small">{CAR_SPECS[myCar.type].blurb}</p>
-
-      <div className="select-foot">
+      <footer className="rc-room-foot">
         <div className="opp-status muted">{status}</div>
         <button className={`ready-btn ${ready ? 'is-ready' : ''}`} onClick={() => setRcReady(!ready)}>
           {ready ? 'Not ready' : 'Ready!'}
         </button>
-      </div>
-      {error && <p className="error">{error}</p>}
+      </footer>
     </div>
   )
 }

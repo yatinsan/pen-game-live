@@ -3,6 +3,8 @@ export type CarType = 'buggy' | 'racer' | 'truck'
 
 export interface CarSpec {
   name: string
+  /** two or three words for the car picker */
+  tag: string
   blurb: string
   mass: number
   /** forward acceleration, units/s² */
@@ -22,6 +24,7 @@ export interface CarSpec {
 export const CAR_SPECS: Record<CarType, CarSpec> = {
   buggy: {
     name: 'Buggy',
+    tag: 'Quick & light',
     blurb: 'Light and twitchy. Turns on a coin, easy to shove.',
     mass: 0.8,
     accel: 9.5,
@@ -34,6 +37,7 @@ export const CAR_SPECS: Record<CarType, CarSpec> = {
   },
   racer: {
     name: 'Racer',
+    tag: 'All-rounder',
     blurb: 'Low and balanced. Good at everything.',
     mass: 1.1,
     accel: 8.5,
@@ -46,6 +50,7 @@ export const CAR_SPECS: Record<CarType, CarSpec> = {
   },
   truck: {
     name: 'Truck',
+    tag: 'Heavy hitter',
     blurb: 'Heavy and slow to turn. Very hard to push off.',
     mass: 1.8,
     accel: 7,

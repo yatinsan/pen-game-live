@@ -1,0 +1,68 @@
+import type { RapierRigidBody } from '@react-three/rapier'
+import { MAX_IMPULSE, MIN_IMPULSE } from './constants'
+import { useGame, type PlayerId, type Vec3 } from './store'
+
+/** Live physics bodies of both pens, registered by <Pen>. */
+export const penBodies: [RapierRigidBody | null, RapierRigidBody | null] = [null, null]
+
+export interface Move {
+  by: PlayerId
+  origin: Vec3
+  dir: Vec3
+  power: number
+}
+
+/** Set by the online layer to send moves made on this screen. */
+export const netHooks: { onLocalMove?: (move: Move) => void } = {}
+
+/** Apply a move to the physics world (used for local and remote moves alike). */
+export function applyMove({ by, origin, dir, power }: Move) {
+  const body = penBodies[by]
+  if (!body) return
+  const mag = MIN_IMPULSE + power * (MAX_IMPULSE - MIN_IMPULSE)
+  const c = body.translation()
+  // Apply at the grab point (at the pen's centre height) so off-centre hits spin the pen.
+  body.applyImpulseAtPoint(
+    { x: dir[0] * mag, y: 0, z: dir[2] * mag },
+    { x: origin[0], y: c.y, z: origin[2] },
+    true,
+  )
+  useGame.getState().beginSim()
+}
+
+/** A move made on this screen (by a human or the CPU). */
+export function flick(by: PlayerId, origin: Vec3, dir: Vec3, power: number) {
+  const move: Move = { by, origin, dir, power }
+  applyMove(move)
+  if (useGame.getState().kind === 'online') netHooks.onLocalMove?.(move)
+}
+
+export interface PenPose {
+  p: Vec3
+  q: [number, number, number, number]
+}
+
+export function snapshotPens(): [PenPose, PenPose] | null {
+  if (!penBodies[0] || !penBodies[1]) return null
+  return penBodies.map((b) => {
+    const t = b!.translation()
+    const r = b!.rotation()
+    return { p: [t.x, t.y, t.z], q: [r.x, r.y, r.z, r.w] }
+  }) as [PenPose, PenPose]
+}
+
+/** Snap both pens to the authoritative poses sent by the shooter. */
+export function applySnapshot(poses: [PenPose, PenPose]) {
+  poses.forEach((pose, i) => {
+    const b = penBodies[i]
+    if (!b) return
+    b.setTranslation({ x: pose.p[0], y: pose.p[1], z: pose.p[2] }, true)
+    b.setRotation({ x: pose.q[0], y: pose.q[1], z: pose.q[2], w: pose.q[3] }, true)
+    b.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    b.setAngvel({ x: 0, y: 0, z: 0 }, true)
+  })
+}
+
+if (import.meta.env.DEV) {
+  ;(window as unknown as Record<string, unknown>).__pen = { penBodies, flick, useGame }
+}

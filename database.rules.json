@@ -1,0 +1,51 @@
+{
+  "rules": {
+    "rooms": {
+      "$code": {
+        ".read": "auth != null",
+        // Create a room you host (with yourself as player slot 0), or delete it as host.
+        ".write": "auth != null && ((!data.exists() && newData.child('hostId').val() === auth.uid && newData.child('players').child(auth.uid).child('slot').val() === 0) || (data.exists() && !newData.exists() && data.child('hostId').val() === auth.uid))",
+        "hostId": { ".validate": "newData.isString()" },
+        "status": {
+          ".write": "auth != null && root.child('rooms').child($code).child('hostId').val() === auth.uid",
+          ".validate": "newData.val() === 'lobby' || newData.val() === 'playing'"
+        },
+        // The one guest seat: claimed once while in the lobby, released only by that guest.
+        "guestId": {
+          ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid && root.child('rooms').child($code).child('status').val() === 'lobby') || (data.val() === auth.uid && !newData.exists()))"
+        },
+        "players": {
+          "$uid": {
+            // Only you write your own entry: the host's comes with the room; the guest's with claiming guestId.
+            ".write": "auth != null && auth.uid === $uid && (data.exists() || (newData.parent().parent().child('guestId').val() === $uid && newData.child('slot').val() === 1))",
+            ".validate": "newData.hasChildren(['name', 'slot'])",
+            "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+            "slot": { ".validate": "(newData.val() === 0 || newData.val() === 1) && (!data.exists() || data.val() === newData.val())" },
+            "connected": { ".validate": "newData.isBoolean()" },
+            "$other": { ".validate": false }
+          }
+        },
+        "control": {
+          ".write": "auth != null && root.child('rooms').child($code).child('players').child(auth.uid).exists()",
+          ".validate": "newData.child('match').isNumber() && newData.child('round').isNumber()"
+        },
+        "matches": {
+          "$match": {
+            "moves": {
+              "$key": {
+                // Write-once, and only for your own pen.
+                ".write": "auth != null && !data.exists() && root.child('rooms').child($code).child('players').child(auth.uid).exists()",
+                ".validate": "newData.child('by').val() === root.child('rooms').child($code).child('players').child(auth.uid).child('slot').val() && newData.hasChildren(['origin', 'dir', 'power', 'round'])"
+              }
+            },
+            "results": {
+              "$key": {
+                ".write": "auth != null && !data.exists() && root.child('rooms').child($code).child('players').child(auth.uid).exists()"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

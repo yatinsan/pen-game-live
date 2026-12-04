@@ -1,0 +1,63 @@
+import { Suspense } from 'react'
+import { Canvas } from '@react-three/fiber'
+import { OrbitControls } from '@react-three/drei'
+import { Physics } from '@react-three/rapier'
+import { PLAYERS, SPAWNS } from '../game/constants'
+import { useGame } from '../game/store'
+import { AimArrow } from './AimArrow'
+import { Desk } from './Desk'
+import { Pen } from './Pen'
+import { TurnMonitor } from './TurnMonitor'
+
+export function GameScene() {
+  const round = useGame((s) => s.round)
+  const matchId = useGame((s) => s.matchId)
+  const dragging = useGame((s) => s.dragging)
+
+  return (
+    <Canvas shadows camera={{ position: [0, 8, 8.5], fov: 45 }} style={{ touchAction: 'none' }}>
+      <color attach="background" args={['#1b2030']} />
+      <fog attach="fog" args={['#1b2030', 18, 40]} />
+      <hemisphereLight args={['#dfe8ff', '#2a2230', 0.7]} />
+      <directionalLight
+        position={[5, 12, 6]}
+        intensity={2.2}
+        castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-8}
+        shadow-camera-right={8}
+        shadow-camera-top={8}
+        shadow-camera-bottom={-8}
+        shadow-bias={-0.0005}
+      />
+
+      <Suspense fallback={null}>
+        <Physics gravity={[0, -9.81, 0]}>
+          <Desk />
+          {/* key remounts both pens at their spawn points every round */}
+          {([0, 1] as const).map((p) => (
+            <Pen
+              key={`${p}-${matchId}-${round}`}
+              player={p}
+              color={PLAYERS[p].color}
+              position={SPAWNS[p].position}
+              rotationY={SPAWNS[p].rotationY}
+            />
+          ))}
+          <TurnMonitor />
+        </Physics>
+      </Suspense>
+
+      <AimArrow />
+      <OrbitControls
+        makeDefault
+        enabled={!dragging}
+        enablePan={false}
+        minDistance={6}
+        maxDistance={18}
+        maxPolarAngle={1.35}
+        target={[0, 0, 0]}
+      />
+    </Canvas>
+  )
+}

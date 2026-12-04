@@ -46,6 +46,8 @@ export interface RcMap {
   camera: [number, number, number]
   /** orbit zoom limits */
   zoom: [number, number]
+  /** can the camera ride behind your car? (small desks stay on the fixed overview) */
+  followCam: boolean
   /** the classroom around it (bigger desks need a bigger room), where the other desks go, and the shadow area */
   room?: { left: number; right: number; back: number; front: number; ceiling: number }
   spread?: number
@@ -66,6 +68,7 @@ export const MAPS: Record<MapId, RcMap> = {
     spawn: (n) => ({ a: n <= 2 ? 2.6 : 3.2, b: n <= 2 ? 0 : 1.8, phase: 0 }),
     camera: [0, 8, 9.5],
     zoom: [6, 13],
+    followCam: false,
     board: { title: 'RC SUMO!', line: 'Today: ram the cars off the desk' },
   },
   big: {
@@ -113,6 +116,7 @@ export const MAPS: Record<MapId, RcMap> = {
     spawn: () => ({ a: 8, b: 4.6, phase: 0.5 }),
     camera: [0, 15, 20],
     zoom: [10, 27],
+    followCam: true,
     board: { title: 'RC SUMO!', line: 'Giant desk: mind the holes!' },
     room: { left: -26, right: 26, back: -15, front: 28, ceiling: 20 },
     spread: 19.5,

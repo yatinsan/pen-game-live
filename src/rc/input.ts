@@ -3,7 +3,7 @@
  *   driver 1: W A S D + Space (boost), or the touch stick + boost button
  *   driver 2: arrow keys + Enter (boost)
  * With only one human, both key sets drive the same car.
- * C switches the camera (follow car / overview).
+ * C switches the camera (follow car / overview) on maps that have the follow camera.
  */
 import { toggleCam } from './camera'
 

@@ -1,5 +1,5 @@
 /** RC car types. Engines scale with the car, so heavy cars are as quick but much harder to shove. */
-export type CarType = 'buggy' | 'racer' | 'truck'
+export type CarType = 'buggy' | 'racer' | 'truck' | 'civic' | 'fk8' | 'future'
 
 export interface CarSpec {
   name: string
@@ -19,6 +19,23 @@ export interface CarSpec {
   /** body size: width, height, length */
   size: [number, number, number]
   wheel: number
+  /** Set for cars drawn from a downloaded .glb model instead of code (see glbCar.tsx). */
+  model?: ModelDef
+}
+
+/** How to fit a downloaded .glb car into the game. */
+export interface ModelDef {
+  /** file under public/ */
+  url: string
+  /** which way the model's nose points, after the file's own transforms */
+  forward: '+x' | '-x' | '+z' | '-z'
+  /** Note: three.js drops dots from node names on load (Plane.004 → Plane004); material names keep them. */
+  /** meshes (by node or material name) that are tyres: used to find the four wheel centres */
+  tires: RegExp
+  /** meshes (by node or material name) to leave out, e.g. a floor or display stand */
+  drop?: RegExp
+  /** materials (by name) repainted in the player's colour */
+  paint?: RegExp
 }
 
 export const CAR_SPECS: Record<CarType, CarSpec> = {
@@ -61,9 +78,52 @@ export const CAR_SPECS: Record<CarType, CarSpec> = {
     size: [0.62, 0.24, 1],
     wheel: 0.16,
   },
+  // Downloaded models. size and wheel match the model once it is scaled to its length.
+  civic: {
+    name: "Type R '15",
+    tag: 'Street classic',
+    blurb: 'A hot hatch with a big wing. Steady and easy to drive.',
+    mass: 1.2,
+    accel: 8.8,
+    maxSpeed: 5.7,
+    turn: 3,
+    grip: 13,
+    boost: 6,
+    size: [0.46, 0.36, 1.1],
+    wheel: 0.085,
+    model: { url: '/models/civic-2015.glb', forward: '+z', tires: /tire/i, paint: /CarPaint_Max/i },
+  },
+  fk8: {
+    name: 'Type R FK8',
+    tag: 'Track weapon',
+    blurb: 'Quick off the line and sharp in the corners.',
+    mass: 1.25,
+    accel: 9.2,
+    maxSpeed: 5.9,
+    turn: 3.1,
+    grip: 14,
+    boost: 6.2,
+    size: [0.46, 0.36, 1.1],
+    wheel: 0.084,
+    model: { url: '/models/civic-fk8.glb', forward: '+z', tires: /FK8\.Tire/i, paint: /FK8\.Paint$/i },
+  },
+  future: {
+    name: 'Future',
+    tag: 'Top speed',
+    blurb: 'The fastest car here, but light: watch out for big hits.',
+    mass: 0.95,
+    accel: 9.6,
+    maxSpeed: 6.3,
+    turn: 2.8,
+    grip: 12,
+    boost: 6.8,
+    size: [0.58, 0.35, 1.1],
+    wheel: 0.12,
+    model: { url: '/models/future.glb', forward: '-x', tires: /Cube\.?044|Speed_car\.?000/, drop: /Plane\.?004/, paint: /Car_lack/ },
+  },
 }
 
-export const CAR_ORDER: CarType[] = ['racer', 'buggy', 'truck']
+export const CAR_ORDER: CarType[] = ['racer', 'buggy', 'truck', 'civic', 'fk8', 'future']
 export const CAR_COLORS = ['#ef4444', '#2f7cf6', '#22c55e', '#f59e0b', '#a855f7', '#ec4899']
 
 /** Seconds between boosts. */

@@ -2,9 +2,10 @@
  * Good-looking RC cars, built from code (no model files to load).
  * Every car is drawn facing +z, standing on y = 0, inside the car type's size box.
  */
-import { useMemo, type ReactNode } from 'react'
+import { Suspense, useMemo, type ReactNode } from 'react'
 import { CanvasTexture, ExtrudeGeometry, Quaternion, Shape, SRGBColorSpace, Vector3, type MeshStandardMaterial } from 'three'
 import { CAR_SPECS, wheelSetup, type CarSpec, type CarType } from './cars'
+import { GlbCar, GlbCarPlaceholder } from './glbCar'
 
 const RUBBER = '#1c1c20'
 const PLASTIC = '#2a2a30'
@@ -452,6 +453,12 @@ export function CarBody({ type, ...props }: BodyProps & { type: CarType }) {
 /** A whole car with no physics, standing on y = 0 (for the garage preview). */
 export function CarDisplay({ type, color, number = 1 }: { type: CarType; color: string; number?: number }) {
   const spec = CAR_SPECS[type]
+  if (spec.model)
+    return (
+      <Suspense fallback={<GlbCarPlaceholder spec={spec} color={color} />}>
+        <GlbCar spec={spec} color={color} />
+      </Suspense>
+    )
   const wheel = wheelSetup(type, spec)
   return (
     <group>

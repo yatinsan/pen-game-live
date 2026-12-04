@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { Suspense, useEffect, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { CoefficientCombineRule, CuboidCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier'
 import type { Group, MeshStandardMaterial } from 'three'
@@ -6,6 +6,7 @@ import { sfx } from '../game/sound'
 import { CAR_SPECS, wheelSetup, type CarChoice } from './cars'
 import { CarBody, WheelModel } from './carModel'
 import { cars } from './drive'
+import { GlbCar, GlbCarPlaceholder } from './glbCar'
 
 interface CarProps {
   index: number
@@ -47,7 +48,7 @@ export function Car({ index, choice, position, yaw }: CarProps) {
   // Spin the wheels with the car's speed and turn the front ones with the steering.
   useFrame((_, dt) => {
     const c = cars[index]
-    if (!c) return
+    if (!c || spec.model) return
     for (const g of wheels.current) if (g) g.rotation.x += (c.speed * dt) / r
     for (const g of fronts.current) if (g) g.rotation.y = c.steer * 0.45
     // Tail-lights glow when braking or reversing.
@@ -57,7 +58,10 @@ export function Car({ index, choice, position, yaw }: CarProps) {
   const wheel = wheelSetup(choice.type, spec)
   const deckY = r * 1.1
   // One box from the desk to the top of the chassis, out to the tyres' edges and the bumpers.
-  const colliderH = (deckY + h) / 2
+  // Model cars: one box round the whole model.
+  const colliderH = spec.model ? h / 2 : (deckY + h) / 2
+  const colliderW = spec.model ? w / 2 : wheel.x + wheel.width / 2
+  const colliderL = spec.model ? l / 2 : l / 2 + 0.03
 
   return (
     <RigidBody
@@ -85,7 +89,7 @@ export function Car({ index, choice, position, yaw }: CarProps) {
       }}
     >
       <CuboidCollider
-        args={[wheel.x + wheel.width / 2, colliderH, l / 2 + 0.03]}
+        args={[colliderW, colliderH, colliderL]}
         position={[0, colliderH, 0]}
         mass={spec.mass}
         friction={0}
@@ -93,7 +97,39 @@ export function Car({ index, choice, position, yaw }: CarProps) {
         restitution={0.35}
       />
 
-      <CarBody type={choice.type} spec={spec} color={choice.color} number={index + 1} onTail={(m) => (tail.current = m)} />
+      {spec.model ? (
+        <Suspense fallback={<GlbCarPlaceholder spec={spec} color={choice.color} />}>
+          <GlbCar spec={spec} color={choice.color} index={index} />
+        </Suspense>
+      ) : (
+        <CodeCar index={index} choice={choice} wheelsRef={wheels} frontsRef={fronts} tailRef={tail} />
+      )}
+    </RigidBody>
+  )
+}
+
+/** The code-drawn cars: body, antenna and four wheels. */
+function CodeCar({
+  index,
+  choice,
+  wheelsRef,
+  frontsRef,
+  tailRef,
+}: {
+  index: number
+  choice: CarChoice
+  wheelsRef: React.RefObject<Group[]>
+  frontsRef: React.RefObject<Group[]>
+  tailRef: React.RefObject<MeshStandardMaterial | null>
+}) {
+  const spec = CAR_SPECS[choice.type]
+  const [w, h, l] = spec.size
+  const r = spec.wheel
+  const wheel = wheelSetup(choice.type, spec)
+  const deckY = r * 1.1
+  return (
+    <>
+      <CarBody type={choice.type} spec={spec} color={choice.color} number={index + 1} onTail={(m) => (tailRef.current = m)} />
 
       {/* antenna with a tip in the car's colour */}
       <mesh position={[w / 2 - 0.08, deckY + h + 0.16, -l / 2 + 0.14]}>
@@ -114,12 +150,12 @@ export function Car({ index, choice, position, yaw }: CarProps) {
               key={`${sx}${sz}`}
               position={[sx * wheel.x, r, sz * wheel.z]}
               ref={(g) => {
-                if (sz > 0 && g) fronts.current[(sx + 1) / 2] = g
+                if (sz > 0 && g) frontsRef.current[(sx + 1) / 2] = g
               }}
             >
               <group
                 ref={(g) => {
-                  if (g) wheels.current[k] = g
+                  if (g) wheelsRef.current[k] = g
                 }}
               >
                 <WheelModel r={r} width={wheel.width} side={sx} knobby={wheel.knobby} color={choice.color} />
@@ -128,6 +164,6 @@ export function Car({ index, choice, position, yaw }: CarProps) {
           )
         }),
       )}
-    </RigidBody>
+    </>
   )
 }

@@ -132,7 +132,7 @@
             ".write": "auth != null && auth.uid === $uid && root.child('rcRooms').child($code).child('hostId').exists()",
             ".validate": "newData.hasChildren(['name', 'car', 'color'])",
             "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
-            "car": { ".validate": "newData.isString() && newData.val().matches(/^(buggy|racer|truck)$/)" },
+            "car": { ".validate": "newData.isString() && newData.val().matches(/^(buggy|racer|truck|civic|fk8|future)$/)" },
             "color": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)" },
             "ready": { ".validate": "newData.isNumber()" },
             "joined": { ".validate": "newData.isNumber()" },

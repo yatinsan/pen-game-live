@@ -36,5 +36,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # If Pages is still set to "Deploy from a branch", GitHub also publishes the raw
+      # source on every push. Wait for that to finish so the built game goes up last.
+      - run: sleep 90
       - id: deployment
         uses: actions/deploy-pages@v4

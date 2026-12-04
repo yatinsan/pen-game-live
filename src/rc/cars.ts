@@ -68,3 +68,11 @@ export interface CarChoice {
   type: CarType
   color: string
 }
+
+/** Wheel layout for each car type: where they sit and how wide/knobbly they are. */
+export function wheelSetup(type: CarType, spec: CarSpec) {
+  const [w, , l] = spec.size
+  const r = spec.wheel
+  const width = type === 'truck' ? r * 1.05 : type === 'buggy' ? r * 0.85 : r * 0.75
+  return { r, width, knobby: type !== 'racer', x: w / 2 + width / 2 - 0.02, z: l / 2 - r * 0.95 }
+}

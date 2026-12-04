@@ -20,7 +20,17 @@ export interface CarRuntime {
   input: DriveInput
   /** forward speed, for the wheel animation and engine */
   speed: number
+  /** where the front wheels point now, -1…1 (eases toward the stick instead of snapping) */
+  steer: number
 }
+
+/** How fast the front wheels turn toward the stick, and back to centre (per second, full lock = 1). */
+const STEER_IN = 5
+const STEER_OUT = 8
+/** Below this forward speed the turn rate scales down with speed (a stopped car can't turn). */
+const FULL_TURN_SPEED = 2
+/** How quickly the tyres bring the car's spin back in line after a knock (per second). */
+const YAW_GRIP = 10
 
 export const cars: (CarRuntime | null)[] = []
 
@@ -96,11 +106,15 @@ export function driveCar(car: CarRuntime, input: DriveInput, dt: number, now: nu
   const m = b.mass()
   b.applyImpulse({ x: m * dt * (fx * along - lx * latA + ox), y: 0, z: m * dt * (fz * along - lz * latA + oz) }, true)
 
-  // Steering turns faster with speed and flips in reverse, like a real car (a little turn on the spot helps beginners).
-  const sf = Math.max(-1, Math.min(1, vf / 1.2))
-  const turnRate = input.steer * spec.turn * (Math.abs(sf) < 0.2 ? 0.2 * (vf < -0.05 ? -1 : 1) : sf)
+  // Steering: ease the front wheels toward the stick...
+  const target = input.steer
+  const rate = (Math.abs(target) < Math.abs(car.steer) || Math.sign(target) !== Math.sign(car.steer) ? STEER_OUT : STEER_IN) * dt
+  car.steer += Math.max(-rate, Math.min(rate, target - car.steer))
+  // ...and turn like a real car: the turn rate follows the speed (no spinning on the spot), and flips in reverse.
+  const turn = car.steer * spec.turn * Math.max(-1, Math.min(1, vf / FULL_TURN_SPEED))
+  // The tyres pull the car's spin toward that turn; a hard knock can still swing the nose round for a moment.
   const av = b.angvel()
-  b.setAngvel({ x: av.x, y: turnRate, z: av.z }, true)
+  b.setAngvel({ x: av.x, y: av.y + (turn - av.y) * Math.min(1, YAW_GRIP * dt), z: av.z }, true)
 
   if (input.boost && now >= car.boostReady) {
     car.boostReady = now + BOOST_COOLDOWN * 1000

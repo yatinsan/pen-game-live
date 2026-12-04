@@ -51,7 +51,7 @@ export function PenSelect() {
   return (
     <div className="select-panel">
       <div className="select-head">
-        <h2 className="pixel">SELECT YOUR PEN</h2>
+        <h2>Pick your pen</h2>
         <button
           className="ghost small-btn"
           onClick={() => {
@@ -59,7 +59,7 @@ export function PenSelect() {
             useGame.getState().toMenu()
           }}
         >
-          LEAVE
+          Leave
         </button>
       </div>
 
@@ -73,10 +73,10 @@ export function PenSelect() {
               disabled={me.ready}
               onClick={() => choose({ ...mine, type: id })}
             >
-              <span className="pixel pen-name">{p.name}</span>
-              <Bars label="WEIGHT" n={p.stats.weight} />
-              <Bars label="SPEED" n={p.stats.speed} />
-              <Bars label="GRIP" n={p.stats.grip} />
+              <span className="pen-name">{p.name}</span>
+              <Bars label="weight" n={p.stats.weight} />
+              <Bars label="speed" n={p.stats.speed} />
+              <Bars label="grip" n={p.stats.grip} />
             </button>
           )
         })}
@@ -106,10 +106,10 @@ export function PenSelect() {
         <div className="opp-status">
           <span className="swatch mini" style={{ background: opp.color }} />
           <b>{opp.name}</b>: {oppType}{' '}
-          <span className={opp.ready ? 'ok' : 'muted'}>{opp.ready ? 'READY!' : 'choosing…'}</span>
+          <span className={opp.ready ? 'ok' : 'muted'}>{opp.ready ? 'ready!' : 'choosing…'}</span>
         </div>
         <button className={`ready-btn ${me.ready ? 'is-ready' : ''}`} onClick={() => setReady(!me.ready)}>
-          {me.ready ? (opp.ready ? 'STARTING…' : 'WAITING… (CANCEL)') : 'READY!'}
+          {me.ready ? (opp.ready ? 'Starting…' : 'Waiting… (cancel)') : 'Ready!'}
         </button>
       </div>
     </div>

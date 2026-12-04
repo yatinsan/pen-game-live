@@ -3,8 +3,6 @@ import { PEN_SPECS } from '../game/pens'
 import { controls, useGame, type PlayerId } from '../game/store'
 import { leaveRoom, requestNextRound, requestRematch } from '../net/online'
 
-const SEGMENTS = 16
-
 function PlayerPanel({ p }: { p: PlayerId }) {
   const { names, pens, scores, turn, mode, kind, mySlot } = useGame()
   const active = turn === p && mode === 'playing'
@@ -23,7 +21,7 @@ function PlayerPanel({ p }: { p: PlayerId }) {
           <i key={i} className={i < scores[p] ? 'won' : ''} />
         ))}
       </div>
-      {active && <div className="pp-turn">▶ TURN</div>}
+      {active && <div className="pp-turn">✎ your turn</div>}
     </div>
   )
 }
@@ -46,17 +44,15 @@ export function Hud() {
 
   let banner: string
   if (phase === 'sim') banner = '...'
-  else if (kind === 'cpu' && turn === 1) banner = 'CPU IS AIMING'
-  else if (remoteAiming) banner = `${names[turn]} IS AIMING`
-  else banner = 'YOUR TURN! DRAG BACK & RELEASE'
-
-  const lit = aim ? Math.round(aim.power * SEGMENTS) : 0
+  else if (kind === 'cpu' && turn === 1) banner = 'CPU is aiming…'
+  else if (remoteAiming) banner = `${names[turn]} is aiming…`
+  else banner = 'Your turn! Drag back from your pen & let go'
 
   return (
     <div className="hud">
       <PlayerPanel p={0} />
       <div className="round-badge">
-        <div className="round-no">ROUND {round}</div>
+        <div className="round-no">Round {round}</div>
         <div className="vs">VS</div>
       </div>
       <PlayerPanel p={1} />
@@ -71,33 +67,34 @@ export function Hud() {
 
       {aim && (dragging || remoteAiming) && (
         <div className="power">
-          <span className="power-label">POWER</span>
-          <span className="segs">
-            {Array.from({ length: SEGMENTS }, (_, i) => (
-              <i key={i} className={i < lit ? `on s${Math.floor((i / SEGMENTS) * 3)}` : ''} />
-            ))}
-          </span>
+          <span className="power-label">power</span>
+          <div className="ruler">
+            <div className="highlight" style={{ width: `${Math.round(aim.power * 100)}%` }} />
+            <div className="ticks" />
+            <span className="ruler-num">{Math.round(aim.power * 30)} cm</span>
+          </div>
         </div>
       )}
 
       {(mode === 'roundOver' || mode === 'matchOver') && roundWinner !== null && (
         <div className="overlay">
           <div className="card result">
-            <div className="pixel ko">{mode === 'matchOver' ? 'GAME!' : 'K.O.!'}</div>
-            <h2 className="pixel" style={{ color: pens[roundWinner].color }}>
-              {mode === 'matchOver' ? `${names[roundWinner]} WINS!` : `${names[roundWinner]} TAKES ROUND ${round}`}
+            <div className="ko">{mode === 'matchOver' ? 'GAME!' : 'K.O.!'}</div>
+            {mode === 'matchOver' && <div className="grade">A+</div>}
+            <h2 style={{ color: pens[roundWinner].color }}>
+              {mode === 'matchOver' ? `${names[roundWinner]} wins!` : `${names[roundWinner]} takes round ${round}`}
             </h2>
             <p>{message}</p>
-            <p className="big pixel">
+            <p className="big">
               {scores[0]} - {scores[1]}
             </p>
             {mode === 'roundOver' ? (
-              <button onClick={next}>NEXT ROUND</button>
+              <button onClick={next}>Next round</button>
             ) : (
               <div className="row">
-                <button onClick={rematch}>REMATCH</button>
+                <button onClick={rematch}>Rematch</button>
                 <button className="ghost" onClick={quit}>
-                  {online ? 'PLAYERS' : 'MENU'}
+                  {online ? 'Back to class' : 'Menu'}
                 </button>
               </div>
             )}
@@ -108,7 +105,7 @@ export function Hud() {
 
       {mode === 'playing' && (
         <button className="menu-btn ghost" onClick={quit}>
-          {online ? 'QUIT' : 'MENU'}
+          {online ? 'Quit' : 'Menu'}
         </button>
       )}
     </div>

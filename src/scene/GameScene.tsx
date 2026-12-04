@@ -16,13 +16,15 @@ export function GameScene() {
   const pens = useGame((s) => s.pens)
 
   return (
-    <Canvas shadows camera={{ position: [0, 8, 8.5], fov: 45 }} style={{ touchAction: 'none' }}>
-      <color attach="background" args={['#1b2030']} />
-      <fog attach="fog" args={['#1b2030', 18, 40]} />
-      <hemisphereLight args={['#dfe8ff', '#2a2230', 0.7]} />
+    <Canvas shadows camera={{ position: [0, 7, 9.5], fov: 45 }} style={{ touchAction: 'none' }}>
+      <color attach="background" args={['#eadfc4']} />
+      <fog attach="fog" args={['#eadfc4', 22, 45]} />
+      {/* warm afternoon light through the classroom window */}
+      <hemisphereLight args={['#fff3dd', '#8a7a60', 0.9]} />
       <directionalLight
-        position={[5, 12, 6]}
-        intensity={2.2}
+        position={[-6, 11, 5]}
+        color="#ffe2b0"
+        intensity={2.4}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-8}
@@ -57,7 +59,7 @@ export function GameScene() {
         minDistance={6}
         maxDistance={18}
         maxPolarAngle={1.35}
-        target={[0, 0, 0]}
+        target={[0, 0, -0.5]}
       />
     </Canvas>
   )

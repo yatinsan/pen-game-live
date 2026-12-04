@@ -53,7 +53,7 @@ export function Home() {
           Pen <span>Fight</span>
         </h1>
         <p className="muted">
-          Flick your pen, knock theirs off the desk. First to {ROUNDS_TO_WIN} rounds wins.
+          Flick your pen, knock theirs off the desk. First to {ROUNDS_TO_WIN} wins.
         </p>
 
         <label className="name-field">
@@ -63,7 +63,7 @@ export function Home() {
 
         <div className="list-head">
           <span>
-            <i className={`live ${connected ? 'on' : ''}`} /> Players online
+            <i className={`live ${connected ? 'on' : ''}`} /> In class today
           </span>
           <span className="muted">{connected ? `${idle} available` : 'connecting…'}</span>
         </div>
@@ -71,7 +71,7 @@ export function Home() {
         <ul className="players online-list">
           {players.length === 0 && (
             <li className="empty">
-              <span className="muted">No one else is online yet.</span>
+              <span className="muted">No one else is here yet.</span>
               <button
                 className="ghost small-btn"
                 onClick={() => {
@@ -96,7 +96,7 @@ export function Home() {
                 disabled={p.state !== 'idle' || !!outgoing || busy}
                 onClick={() => invite(p)}
               >
-                Invite
+                Pass a note
               </button>
             </li>
           ))}
@@ -112,7 +112,7 @@ export function Home() {
           <div className="card">
             {outgoing.declined ? (
               <>
-                <h2>{outgoing.toName} declined</h2>
+                <h2>{outgoing.toName} said not now</h2>
                 <p className="muted">Try inviting someone else.</p>
                 <button className="wide" onClick={dismissDeclined}>
                   OK
@@ -121,7 +121,7 @@ export function Home() {
             ) : (
               <>
                 <div className="spinner" />
-                <h2>Inviting {outgoing.toName}…</h2>
+                <h2>Passing a note to {outgoing.toName}…</h2>
                 <p className="muted">The game starts as soon as they accept.</p>
                 <button className="ghost wide" onClick={() => cancelInvite()}>
                   Cancel invite
@@ -139,14 +139,15 @@ export function Home() {
             {incoming.slice(0, 1).map((inv) => (
               <div key={inv.from}>
                 <h2>
-                  <span className="accent">{inv.name}</span> wants a pen fight!
+                  <span className="accent">{inv.name}</span> passed you a note:
                 </h2>
+                <p className="note-text">“Pen fight? ✎”</p>
                 <div className="row">
                   <button disabled={busy} onClick={() => acceptInvite(inv)}>
-                    Accept
+                    Yes!
                   </button>
                   <button className="ghost" onClick={() => declineInvite(inv)}>
-                    Decline
+                    Not now
                   </button>
                 </div>
                 {incoming.length > 1 && <p className="muted small">+{incoming.length - 1} more invite(s)</p>}

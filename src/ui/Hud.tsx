@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { PEN_SPECS } from '../game/pens'
 import { PenChangeDialog } from './PenChange'
-import { SettingsDialog } from './Settings'
+import { PEN_HOWTO, SettingsDialog } from './Settings'
 import { controls, useGame, type PlayerId } from '../game/store'
 import { useSettings } from '../game/settings'
 import { leaveRoom, requestBackToRoom, requestNextRound, requestRematch, useOnline } from '../net/online'
@@ -180,7 +180,7 @@ export function Hud() {
       )}
 
       {dialog === 'pen' && <PenChangeDialog onClose={() => setDialog(null)} />}
-      {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
+      {dialog === 'settings' && <SettingsDialog howTo={PEN_HOWTO} onClose={() => setDialog(null)} />}
     </div>
   )
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { MAX_PLAYERS } from '../game/constants'
 import { PEN_COLORS, PEN_ORDER, PEN_SPECS, loadChoice, type PenChoice } from '../game/pens'
 import { useGame } from '../game/store'
-import { useLobby } from '../net/lobby'
+import { useProfile } from '../profile'
 import { PlayerCount, WinsPicker } from './controls'
 import { PenPicker } from './PenSelect'
 
@@ -19,7 +19,7 @@ function defaultSeats(): Seat[] {
   const others = PEN_COLORS.filter((c) => c !== me.color)
   return Array.from({ length: MAX_PLAYERS }, (_, i) =>
     i === 0
-      ? { name: useLobby.getState().name.trim() || 'Player 1', cpu: false, pen: me }
+      ? { name: useProfile.getState().name.trim() || 'Player 1', cpu: false, pen: me }
       : { name: `CPU ${i}`, cpu: true, pen: { type: PEN_ORDER[i % PEN_ORDER.length], color: others[(i - 1) % others.length] } },
   )
 }

@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app'
-import { browserSessionPersistence, connectAuthEmulator, initializeAuth, signInAnonymously } from 'firebase/auth'
+import { browserSessionPersistence, connectAuthEmulator, inMemoryPersistence, initializeAuth, signInAnonymously } from 'firebase/auth'
 import { connectDatabaseEmulator, getDatabase } from 'firebase/database'
 
 const env = import.meta.env
@@ -29,7 +29,9 @@ const app = initializeApp(
 
 // Session persistence: each browser tab is its own player (handy for testing),
 // and a refresh keeps the same anonymous user.
-export const auth = initializeAuth(app, { persistence: browserSessionPersistence })
+// Dev only: ?as=Name makes this frame a separate player (for testing several players in one tab).
+const devPlayer = env.DEV && new URLSearchParams(location.search).has('as')
+export const auth = initializeAuth(app, { persistence: devPlayer ? inMemoryPersistence : browserSessionPersistence })
 export const db = getDatabase(app)
 
 if (usingEmulator) {

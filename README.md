@@ -1,6 +1,11 @@
-# Pen Fight 3D
+# Classroom Games: Pen Fight 3D + RC Sumo
 
-Flick your pen, knock the other pens off the desk — 2 to 6 players, last pen standing wins the round. React Three Fiber + Rapier physics, online play over Firebase Realtime Database.
+Two games on the same classroom desk, picked from a launcher (each is its own lazily loaded chunk):
+
+- **Pen Fight**: flick your pen, knock the other pens off the desk. 2 to 6 players, last pen standing wins the round.
+- **RC Sumo**: drive small RC cars and ram the others off the desk. 2 to 6 cars, local (keyboard/touch + CPU) or online.
+
+React Three Fiber + Rapier physics, online play over Firebase Realtime Database (Pen Fight) and WebRTC (RC Sumo).
 
 ## Run locally (no Firebase account needed)
 
@@ -39,3 +44,18 @@ If ports 9099/9000 are taken, run the emulators on other ports and set `VITE_EMU
 - When everyone in the room (2+) is ready, a 5-second countdown starts the match; the host picks how many round wins take it (`winsNeeded`).
 
 Code: `src/net/online.ts` (rooms + sync), `src/net/lobby.ts` (room list), `src/net/firebase.ts` (init), `database.rules.json` (security).
+
+## RC Sumo online (WebRTC)
+
+RC Sumo is real-time, so it doesn't send every move through Firebase:
+
+- **The host runs the match.** Its screen simulates every car for real, decides knock-outs and scores, and writes the match state to `rcRooms/{code}/game`.
+- **Guests send only their controls** (throttle, steer, a boost counter) ~30 times a second, and get a **snapshot** of every car ~20 times a second.
+- Guests simulate too, so their own car reacts instantly; each snapshot gently pulls the cars toward the host's version (and snaps them if they're far off).
+- Data goes over a **WebRTC data channel** straight between the two devices (unordered, no retries). Firebase only carries the connection setup (`rcRooms/{code}/signal/{to}/{from}`).
+- If a direct link can't be made in 7 s (strict mobile or school networks), that guest falls back to **relaying through Firebase** (`relay/in/{uid}`, `relay/state`, 10 a second). Slower, but no paid relay server is needed.
+- Rooms are listed in `rcLobbies/{code}`. Everyone presses Ready and the match starts; the host picks wins needed and CPU cars. Players who join mid-match get a car at the next round; leavers sit out.
+
+Testing tips (dev server only): `?as=Name` makes a page a separate player (so two `<iframe>`s in one tab can play each other), and `?relay` forces the Firebase relay instead of WebRTC.
+
+Code: `src/rc/net/room.ts` (rooms, match mirroring), `src/rc/net/link.ts` (WebRTC + relay), `src/rc/net/sync.ts` (snapshots, smoothing).

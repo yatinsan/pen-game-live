@@ -3,66 +3,29 @@ import { MAX_PLAYERS } from '../game/constants'
 import { loadChoice } from '../game/pens'
 import { useGame } from '../game/store'
 import { onlineAvailable, usingEmulator } from '../net/firebase'
-import { enterRoom, hasSavedName, hostRoom, isOpen, MIN_NAME, setName, startLobby, useLobby } from '../net/lobby'
+import { enterRoom, hostRoom, isOpen, startLobby, useLobby } from '../net/lobby'
+import { toLauncher } from '../arcade'
+import { MIN_NAME, setName, useProfile } from '../profile'
 import { useOnline } from '../net/online'
-import { SettingsDialog } from './Settings'
+import { PEN_HOWTO, SettingsDialog } from './Settings'
 
 /** Main screen: local play, host a room, or join one from the list. */
 export function Home() {
   const mode = useGame((s) => s.mode)
-  const { name, connected, rooms, error } = useLobby()
+  const { connected, rooms, error } = useLobby()
+  const name = useProfile((p) => p.name)
   const roomError = useOnline((s) => s.error)
   const busy = useOnline((s) => s.busy)
-  const [joined, setJoined] = useState(hasSavedName)
-  const [draft, setDraft] = useState(name)
   const [code, setCode] = useState('')
   const [copied, setCopied] = useState(false)
   const [dialog, setDialog] = useState<'settings' | null>(null)
   const myPen = loadChoice()
 
   useEffect(() => {
-    if (onlineAvailable && joined) startLobby()
-  }, [joined])
+    if (onlineAvailable) startLobby()
+  }, [])
 
   if (mode !== 'menu') return null
-
-  // Nobody shows up in class until they've written their own name.
-  if (!joined) {
-    const ok = draft.trim().length >= MIN_NAME
-    return (
-      <div className="overlay">
-        <form
-          className="card home name-gate"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!ok) return
-            setName(draft.trim())
-            setJoined(true)
-          }}
-        >
-          <h1>
-            Pen <span>Fight</span>
-          </h1>
-          <p className="muted">Before you come in, write your name on the paper.</p>
-          <label className="name-field big-name">
-            Name:
-            <input
-              autoFocus
-              value={draft}
-              maxLength={16}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder="your name"
-              autoComplete="nickname"
-            />
-          </label>
-          <button type="submit" className="wide" disabled={!ok}>
-            Enter class ✎
-          </button>
-          <p className="muted small">{ok ? 'Other players will see this name.' : `At least ${MIN_NAME} letters.`}</p>
-        </form>
-      </div>
-    )
-  }
 
   const nameOk = name.trim().length >= MIN_NAME
   const canOnline = onlineAvailable && nameOk && !busy
@@ -85,6 +48,9 @@ export function Home() {
         </label>
 
         <div className="row mode-row tools-row">
+          <button className="ghost small-btn" onClick={toLauncher}>
+            ← Games
+          </button>
           <button className="ghost small-btn" onClick={() => useGame.getState().toMyPen()}>
             <span className="swatch mini" style={{ background: myPen.color }} /> My pen
           </button>
@@ -170,7 +136,7 @@ export function Home() {
         {usingEmulator && <p className="muted small">Using the local Firebase emulator.</p>}
       </div>
 
-      {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
+      {dialog === 'settings' && <SettingsDialog howTo={PEN_HOWTO} onClose={() => setDialog(null)} />}
 
     </div>
   )

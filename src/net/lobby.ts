@@ -1,5 +1,5 @@
 /**
- * Your name, and the public list of rooms.
+ * The public list of rooms.
  *
  * lobbies/{code}: { title, host, count, max, status, updated }
  *   ← written by each room's host, removed when they leave or drop.
@@ -8,6 +8,7 @@ import { create } from 'zustand'
 import { onValue, ref } from 'firebase/database'
 import { loadChoice } from '../game/pens'
 import { useGame } from '../game/store'
+import { myName } from '../profile'
 import { db, ensureSignedIn } from './firebase'
 import { createRoom, joinRoom, leaveRoom, useOnline } from './online'
 
@@ -22,24 +23,14 @@ export interface RoomInfo {
 
 interface LobbyState {
   me: string | null
-  name: string
   connected: boolean
   rooms: RoomInfo[]
   error: string
 }
 
-const NAME_KEY = 'penfight.name'
-export const MIN_NAME = 2
-/** The saved name, unless it's one of the old auto-generated "Player123" names. */
-function savedName() {
-  const n = (localStorage.getItem(NAME_KEY) ?? '').trim()
-  return n.length >= MIN_NAME && !/^Player\d{3}$/.test(n) ? n : ''
-}
-export const hasSavedName = () => savedName() !== ''
 
 export const useLobby = create<LobbyState>(() => ({
   me: null,
-  name: savedName(),
   connected: false,
   rooms: [],
   error: '',
@@ -84,14 +75,6 @@ function refreshRooms() {
 /** Has a free seat (joining a game in progress is fine: you play from the next round). */
 export const isOpen = (r: RoomInfo) => r.count < r.max
 
-export function setName(raw: string) {
-  const name = raw.slice(0, 16)
-  useLobby.setState({ name })
-  const clean = name.trim()
-  if (clean.length >= MIN_NAME) localStorage.setItem(NAME_KEY, clean)
-}
-
-export const myName = () => useLobby.getState().name.trim() || savedName() || 'Student'
 
 export async function hostRoom(maxPlayers: number) {
   useLobby.setState({ error: '' })

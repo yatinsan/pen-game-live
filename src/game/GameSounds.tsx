@@ -3,7 +3,7 @@ import { buzz } from './settings'
 import { sfx } from './sound'
 import { controls, useGame } from './store'
 
-/** Plays sounds for game events (turns, round and match wins) and UI button clicks. */
+/** Plays sounds for game events (turns, round and match wins). */
 export function GameSounds() {
   useEffect(() => {
     const unsub = useGame.subscribe((s, prev) => {
@@ -20,15 +20,7 @@ export function GameSounds() {
         buzz(30)
       }
     })
-    const onClick = (e: MouseEvent) => {
-      const b = (e.target as HTMLElement).closest?.('button')
-      if (b && !b.disabled) sfx.click()
-    }
-    window.addEventListener('click', onClick, true)
-    return () => {
-      unsub()
-      window.removeEventListener('click', onClick, true)
-    }
+    return unsub
   }, [])
   return null
 }

@@ -77,6 +77,89 @@
           }
         }
       }
+    },
+    // ---- RC Sumo ----
+    // Public room list, kept by each room's host.
+    "rcLobbies": {
+      ".read": "auth != null",
+      "$code": {
+        ".write": "auth != null && root.child('rcRooms').child($code).child('hostId').val() === auth.uid",
+        ".validate": "newData.hasChildren(['title', 'host', 'count', 'max', 'status'])",
+        "title": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24" },
+        "host": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+        "count": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 6" },
+        "max": { ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 6" },
+        "status": { ".validate": "newData.val() === 'lobby' || newData.val() === 'playing'" },
+        "updated": { ".validate": "newData.isNumber()" },
+        "$other": { ".validate": false }
+      }
+    },
+    "rcRooms": {
+      "$code": {
+        ".read": "auth != null",
+        // Create a room you host (joining it yourself), or delete it as its host.
+        ".write": "auth != null && ((!data.exists() && newData.child('hostId').val() === auth.uid && newData.child('players').child(auth.uid).exists()) || (data.exists() && !newData.exists() && data.child('hostId').val() === auth.uid))",
+        "hostId": { ".validate": "newData.isString() && (!data.exists() || data.val() === newData.val())" },
+        "title": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24" },
+        "createdAt": { ".validate": "newData.isNumber()" },
+        // Room settings and the match itself: host only.
+        "status": {
+          ".write": "auth != null && root.child('rcRooms').child($code).child('hostId').val() === auth.uid",
+          ".validate": "newData.val() === 'lobby' || newData.val() === 'playing'"
+        },
+        "winsNeeded": {
+          ".write": "auth != null && root.child('rcRooms').child($code).child('hostId').val() === auth.uid",
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5"
+        },
+        "cpus": {
+          ".write": "auth != null && root.child('rcRooms').child($code).child('hostId').val() === auth.uid",
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5"
+        },
+        "lobbyId": {
+          ".write": "auth != null && root.child('rcRooms').child($code).child('hostId').val() === auth.uid",
+          ".validate": "newData.isNumber()"
+        },
+        "game": {
+          ".write": "auth != null && root.child('rcRooms').child($code).child('hostId').val() === auth.uid"
+        },
+        "players": {
+          "$uid": {
+            // Only you write your own entry (joining needs the room to exist).
+            ".write": "auth != null && auth.uid === $uid && root.child('rcRooms').child($code).child('hostId').exists()",
+            ".validate": "newData.hasChildren(['name', 'car', 'color'])",
+            "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+            "car": { ".validate": "newData.isString() && newData.val().matches(/^(buggy|racer|truck)$/)" },
+            "color": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)" },
+            "ready": { ".validate": "newData.isNumber()" },
+            "joined": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
+        // WebRTC connection setup: signal/{to}/{from}/{key}. Only the sender writes; the receiver may only clear it.
+        "signal": {
+          "$to": {
+            "$from": {
+              ".write": "auth != null && (auth.uid === $from || (auth.uid === $to && !newData.exists())) && root.child('rcRooms').child($code).child('players').child(auth.uid).exists()",
+              "$key": {
+                ".validate": "newData.hasChildren(['kind', 'data']) && newData.child('data').isString() && newData.child('data').val().length < 20000"
+              }
+            }
+          }
+        },
+        // Fallback when a direct link can't be made: inputs in, snapshots out.
+        "relay": {
+          "in": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rcRooms').child($code).child('players').child(auth.uid).exists()",
+              ".validate": "newData.hasChildren(['th', 'st', 'bc'])"
+            }
+          },
+          "state": {
+            ".write": "auth != null && root.child('rcRooms').child($code).child('hostId').val() === auth.uid"
+          }
+        },
+        "$other": { ".validate": false }
+      }
     }
   }
 }

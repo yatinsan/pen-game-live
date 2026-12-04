@@ -122,6 +122,20 @@ export const sfx = {
     tone(1047, 0.7, { type: 'triangle', gain: 0.14, delay: 0.55 })
     tone(1319, 0.7, { type: 'triangle', gain: 0.1, delay: 0.55 })
   },
+  /** RC cars bump: a low plastic thud; strength 0–1. Rate-limited like hit(). */
+  crash(strength: number) {
+    const now = performance.now()
+    if (now - lastHit < 60 || strength < 0.08) return
+    lastHit = now
+    const s = Math.min(1, strength)
+    noise(0.12, { freq: 500, type: 'lowpass', gain: 0.15 + s * 0.4 })
+    tone(160 + Math.random() * 60, 0.1, { type: 'square', slide: 0.5, gain: 0.04 + s * 0.1 })
+  },
+  /** RC turbo boost: a quick rising whoosh. */
+  boost() {
+    noise(0.35, { freq: 400, sweep: 6, q: 1.2, gain: 0.22 })
+    tone(220, 0.3, { type: 'sawtooth', slide: 2.2, gain: 0.05 })
+  },
   /** UI button. */
   click() {
     tone(1800, 0.04, { type: 'triangle', gain: 0.06 })

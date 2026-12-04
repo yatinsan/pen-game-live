@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { MAX_PLAYERS, MIN_PLAYERS } from '../game/constants'
 
-function NumberPick({ from, to, value, onChange, disabled }: { from: number; to: number; value: number; onChange: (n: number) => void; disabled?: boolean }) {
+export function NumberPick({ from, to, value, onChange, disabled }: { from: number; to: number; value: number; onChange: (n: number) => void; disabled?: boolean }) {
   return (
     <span className="count-pick">
       {Array.from({ length: to - from + 1 }, (_, i) => i + from).map((n) => (

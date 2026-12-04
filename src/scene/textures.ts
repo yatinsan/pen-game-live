@@ -61,7 +61,14 @@ function heart(g: CanvasRenderingContext2D, cx: number, cy: number, s: number) {
 
 // ---------------------------------------------------------------------------
 
-export function drawChalkboard() {
+/** What's written on the board: each game brings its own. */
+export interface BoardText {
+  title: string
+  line: string
+}
+export const PEN_BOARD: BoardText = { title: 'PEN FIGHT!', line: 'Today: knock the pen off the desk' }
+
+export function drawChalkboard(text: BoardText = PEN_BOARD) {
   const W = 1600
   const H = 700
   const [c, g] = canvas(W, H)
@@ -95,8 +102,10 @@ export function drawChalkboard() {
       g.fillText(text, x + (r() - 0.5) * 3, y + (r() - 0.5) * 3)
     }
   }
-  chalk('PEN FIGHT!', 520, 250, 150)
-  chalk('Today: knock the pen off the desk', 300, 400, 64)
+  g.textAlign = 'center'
+  chalk(text.title, 790, 250, 150)
+  chalk(text.line, 780, 400, 64)
+  g.textAlign = 'left'
   chalk(new Date().toLocaleDateString('en', { month: 'short', day: 'numeric' }), 1270, 130, 56)
   chalk('No running in the hall', 120, 560, 44, '255,230,170')
   g.strokeStyle = 'rgba(255,255,255,0.35)'
@@ -391,7 +400,7 @@ export function drawCorkboard() {
 /** Builds the textures once the handwriting font has loaded (so canvas text uses it). */
 export type ClassroomTextures = Record<'board' | 'wood' | 'floor' | 'window' | 'cork', Texture>
 
-export function useClassroomTextures() {
+export function useClassroomTextures(board: BoardText = PEN_BOARD) {
   const [tex, setTex] = useState<Record<'board' | 'wood' | 'floor' | 'window' | 'cork', Texture> | null>(null)
   useEffect(() => {
     let alive = true
@@ -400,7 +409,7 @@ export function useClassroomTextures() {
       .then(() => {
         if (!alive) return
         setTex({
-          board: toTexture(drawChalkboard()),
+          board: toTexture(drawChalkboard(board)),
           wood: toTexture(drawDeskWood()),
           floor: toTexture(drawFloor(), [16, 12]),
           window: toTexture(drawWindowView()),
@@ -410,6 +419,6 @@ export function useClassroomTextures() {
     return () => {
       alive = false
     }
-  }, [])
+  }, [board])
   return tex
 }

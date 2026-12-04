@@ -1,14 +1,15 @@
 import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { DESK_D, DESK_THICK, DESK_W, FLOOR_Y } from '../game/constants'
 import { Classroom } from './Classroom'
-import { useClassroomTextures } from './textures'
+import { useClassroomTextures, type BoardText } from './textures'
 
 const LEG = 0.12
 const FRAME = '#55625a'
 const SHELF_Y = -1.1
 
-export function Desk() {
-  const tex = useClassroomTextures()
+/** The play desk in the classroom. `board` is what's chalked on the blackboard. */
+export function Desk({ board }: { board?: BoardText }) {
+  const tex = useClassroomTextures(board)
   const legH = -FLOOR_Y - DESK_THICK
   const legY = FLOOR_Y + legH / 2
   const lx = DESK_W / 2 - 0.35

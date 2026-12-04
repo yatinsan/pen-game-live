@@ -16,8 +16,16 @@ function Toggle({ label, hint, on, onChange }: { label: string; hint?: string; o
   )
 }
 
-/** Sound, vibration, graphics and how to play. */
-export function SettingsDialog({ onClose }: { onClose: () => void }) {
+export const PEN_HOWTO = [
+  'On your turn, press on your pen, drag back like a slingshot and let go.',
+  'Grab near the end to spin it, near the middle to shoot it straight.',
+  "Knock the other pens off the desk — but don't fall off yourself!",
+  'Last pen on the desk wins the round. Win enough rounds to win the match.',
+  'Heavy pens are hard to push; light pens fly far. Change pens between rounds.',
+]
+
+/** Sound, vibration, graphics and (inside a game) how to play it. */
+export function SettingsDialog({ onClose, howTo }: { onClose: () => void; howTo?: string[] }) {
   const s = useSettings()
   return (
     <Modal title="Settings" onClose={onClose}>
@@ -50,16 +58,16 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             ))}
           </span>
         </label>
-        <details className="howto">
-          <summary>How to play</summary>
-          <ul>
-            <li>On your turn, press on your pen, drag back like a slingshot and let go.</li>
-            <li>Grab near the end to spin it, near the middle to shoot it straight.</li>
-            <li>Knock the other pens off the desk — but don't fall off yourself!</li>
-            <li>Last pen on the desk wins the round. Win enough rounds to win the match.</li>
-            <li>Heavy pens are hard to push; light pens fly far. Change pens between rounds.</li>
-          </ul>
-        </details>
+        {howTo && (
+          <details className="howto">
+            <summary>How to play</summary>
+            <ul>
+              {howTo.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
     </Modal>
   )

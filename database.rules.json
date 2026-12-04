@@ -1,54 +1,47 @@
 {
   "rules": {
-    // Who's online. Everyone signed in can see the list; you only edit your own entry.
-    "presence": {
+    // Public room list. Only a room's host writes its entry; anyone signed in can read it.
+    "lobbies": {
       ".read": "auth != null",
-      "$uid": {
-        ".write": "auth != null && auth.uid === $uid",
-        ".validate": "newData.hasChildren(['name', 'state'])",
-        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
-        "state": { ".validate": "newData.val() === 'idle' || newData.val() === 'playing'" },
-        "since": { ".validate": "newData.isNumber()" },
+      "$code": {
+        ".write": "auth != null && root.child('rooms').child($code).child('hostId').val() === auth.uid",
+        ".validate": "newData.hasChildren(['title', 'host', 'count', 'max', 'status'])",
+        "title": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24" },
+        "host": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+        "count": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 6" },
+        "max": { ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 6" },
+        "status": { ".validate": "newData.val() === 'lobby' || newData.val() === 'playing'" },
+        "updated": { ".validate": "newData.isNumber()" },
         "$other": { ".validate": false }
-      }
-    },
-    // invites/{to}/{from}: only the sender writes it (for a room they host); only the receiver
-    // reads their inbox, and may decline or delete an invite they received.
-    "invites": {
-      "$to": {
-        ".read": "auth != null && auth.uid === $to",
-        "$from": {
-          ".read": "auth != null && auth.uid === $from",
-          ".write": "auth != null && (auth.uid === $from || (auth.uid === $to && data.exists()))",
-          ".validate": "newData.hasChildren(['name', 'room']) && newData.child('room').isString() && root.child('rooms').child(newData.child('room').val()).child('hostId').val() === $from",
-          "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
-          "room": { ".validate": "newData.isString()" },
-          "status": { ".validate": "newData.val() === 'declined' && auth.uid === $to" },
-          "$other": { ".validate": false }
-        }
       }
     },
     "rooms": {
       "$code": {
         ".read": "auth != null",
-        // Create a room you host (with yourself as player slot 0), or delete it as host.
-        ".write": "auth != null && ((!data.exists() && newData.child('hostId').val() === auth.uid && newData.child('players').child(auth.uid).child('slot').val() === 0) || (data.exists() && !newData.exists() && data.child('hostId').val() === auth.uid))",
+        // Create a room you host (sitting in seat 0 yourself), or delete it as host.
+        ".write": "auth != null && ((!data.exists() && newData.child('hostId').val() === auth.uid && newData.child('seats').child('0').val() === auth.uid && newData.child('players').child(auth.uid).child('slot').val() === 0) || (data.exists() && !newData.exists() && data.child('hostId').val() === auth.uid))",
         "hostId": { ".validate": "newData.isString()" },
+        "title": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24" },
+        "maxPlayers": { ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 6 && (!data.exists() || data.val() === newData.val())" },
+        "createdAt": { ".validate": "newData.isNumber()" },
         "status": {
           ".write": "auth != null && root.child('rooms').child($code).child('hostId').val() === auth.uid",
           ".validate": "newData.val() === 'lobby' || newData.val() === 'playing'"
         },
-        // The one guest seat: claimed once while in the lobby, released only by that guest.
-        "guestId": {
-          ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid && root.child('rooms').child($code).child('status').val() === 'lobby') || (data.val() === auth.uid && !newData.exists()))"
+        // seats/{slot}: uid. Claimed once (while in the lobby, below maxPlayers), released only by its owner.
+        "seats": {
+          "$slot": {
+            ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid && root.child('rooms').child($code).child('status').val() === 'lobby') || (data.val() === auth.uid && !newData.exists()))",
+            ".validate": "newData.isString() && $slot.matches(/^[0-5]$/) && newData.parent().parent().child('players').child(newData.val()).child('slot').val() + '' === $slot"
+          }
         },
         "players": {
           "$uid": {
-            // Only you write your own entry: the host's comes with the room; the guest's with claiming guestId.
-            ".write": "auth != null && auth.uid === $uid && (data.exists() || (newData.parent().parent().child('guestId').val() === $uid && newData.child('slot').val() === 1))",
+            // Only you write your own entry, and only for a seat you hold.
+            ".write": "auth != null && auth.uid === $uid && (data.exists() || newData.parent().parent().child('seats').child(newData.child('slot').val() + '').val() === $uid)",
             ".validate": "newData.hasChildren(['name', 'slot'])",
             "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
-            "slot": { ".validate": "(newData.val() === 0 || newData.val() === 1) && (!data.exists() || data.val() === newData.val())" },
+            "slot": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < newData.parent().parent().parent().child('maxPlayers').val() && (!data.exists() || data.val() === newData.val())" },
             "connected": { ".validate": "newData.isBoolean()" },
             "pen": { ".validate": "newData.isString() && newData.val().matches(/^(ballpoint|pencil|marker|fountain|gel)$/)" },
             "color": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)" },

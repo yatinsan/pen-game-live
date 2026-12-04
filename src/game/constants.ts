@@ -18,12 +18,32 @@ export const MAX_IMPULSE = 11
 
 export const ROUNDS_TO_WIN = 2
 
-export const PLAYERS = [
-  { name: 'Blue', color: '#2f7cf6' },
-  { name: 'Red', color: '#ef4444' },
-] as const
+export const MIN_PLAYERS = 2
+export const MAX_PLAYERS = 6
 
-export const SPAWNS: { position: [number, number, number]; rotationY: number }[] = [
-  { position: [-2.2, 0.15, 0], rotationY: Math.PI / 2 },
-  { position: [2.2, 0.15, 0], rotationY: Math.PI / 2 },
-]
+export interface Spawn {
+  position: [number, number, number]
+  rotationY: number
+}
+
+/**
+ * Starting spots for `n` pens: around an oval on the notebook page, each pen lying
+ * along the oval so nobody starts pointing straight at someone. Player 0 is on the left.
+ */
+export function spawnsFor(n: number): Spawn[] {
+  if (n <= 2) {
+    return [
+      { position: [-2.2, 0.15, 0], rotationY: Math.PI / 2 },
+      { position: [2.2, 0.15, 0], rotationY: Math.PI / 2 },
+    ]
+  }
+  const a = 3
+  const b = 1.75
+  return Array.from({ length: n }, (_, i) => {
+    const t = Math.PI + (2 * Math.PI * i) / n
+    // Tangent of the oval at t; a pen's long axis is local +x, so rotationY = atan2(-tz, tx).
+    const tx = -a * Math.sin(t)
+    const tz = b * Math.cos(t)
+    return { position: [a * Math.cos(t), 0.15, b * Math.sin(t)], rotationY: Math.atan2(-tz, tx) }
+  })
+}

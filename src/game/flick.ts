@@ -1,10 +1,10 @@
 import type { RapierRigidBody } from '@react-three/rapier'
-import { MAX_IMPULSE, MIN_IMPULSE } from './constants'
+import { MAX_IMPULSE, MAX_PLAYERS, MIN_IMPULSE } from './constants'
 import { PEN_SPECS } from './pens'
 import { useGame, type PlayerId, type Vec3 } from './store'
 
-/** Live physics bodies of both pens, registered by <Pen>. */
-export const penBodies: [RapierRigidBody | null, RapierRigidBody | null] = [null, null]
+/** Live physics bodies of every seat's pen, registered by <Pen> (null = no pen on the desk). */
+export const penBodies: (RapierRigidBody | null)[] = Array.from({ length: MAX_PLAYERS }, () => null)
 
 export interface Move {
   by: PlayerId
@@ -45,20 +45,23 @@ export interface PenPose {
   q: [number, number, number, number]
 }
 
-export function snapshotPens(): [PenPose, PenPose] | null {
-  if (!penBodies[0] || !penBodies[1]) return null
-  return penBodies.map((b) => {
-    const t = b!.translation()
-    const r = b!.rotation()
+/** Positions of every seat's pen (null for an empty seat). */
+export function snapshotPens(): (PenPose | null)[] {
+  const n = useGame.getState().pens.length
+  return Array.from({ length: n }, (_, i) => {
+    const b = penBodies[i]
+    if (!b) return null
+    const t = b.translation()
+    const r = b.rotation()
     return { p: [t.x, t.y, t.z], q: [r.x, r.y, r.z, r.w] }
-  }) as [PenPose, PenPose]
+  })
 }
 
-/** Snap both pens to the authoritative poses sent by the shooter. */
-export function applySnapshot(poses: [PenPose, PenPose]) {
+/** Snap the pens to the authoritative poses sent by the shooter. */
+export function applySnapshot(poses: (PenPose | null | undefined)[]) {
   poses.forEach((pose, i) => {
     const b = penBodies[i]
-    if (!b) return
+    if (!b || !pose) return
     b.setTranslation({ x: pose.p[0], y: pose.p[1], z: pose.p[2] }, true)
     b.setRotation({ x: pose.q[0], y: pose.q[1], z: pose.q[2], w: pose.q[3] }, true)
     b.setLinvel({ x: 0, y: 0, z: 0 }, true)

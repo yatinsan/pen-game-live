@@ -2,7 +2,8 @@ import { Suspense } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { Physics } from '@react-three/rapier'
-import { SPAWNS } from '../game/constants'
+import { spawnsFor } from '../game/constants'
+import { CpuPlayer } from '../game/CpuPlayer'
 import { useGame } from '../game/store'
 import { AimArrow } from './AimArrow'
 import { Desk } from './Desk'
@@ -14,6 +15,8 @@ export function GameScene() {
   const matchId = useGame((s) => s.matchId)
   const dragging = useGame((s) => s.dragging)
   const pens = useGame((s) => s.pens)
+  const out = useGame((s) => s.out)
+  const spawns = spawnsFor(pens.length)
 
   return (
     <Canvas shadows camera={{ position: [0, 7, 9.5], fov: 45 }} style={{ touchAction: 'none' }}>
@@ -40,21 +43,24 @@ export function GameScene() {
       <Suspense fallback={null}>
         <Physics gravity={[0, -9.81, 0]}>
           <Desk />
-          {/* key remounts both pens at their spawn points every round */}
-          {([0, 1] as const).map((p) => (
-            <Pen
-              key={`${p}-${matchId}-${round}-${pens[p].type}`}
-              player={p}
-              choice={pens[p]}
-              position={SPAWNS[p].position}
-              rotationY={SPAWNS[p].rotationY}
-            />
-          ))}
+          {/* key remounts every pen at its spawn point each round */}
+          {pens.map((choice, p) =>
+            out[p] ? null : (
+              <Pen
+                key={`${p}-${pens.length}-${matchId}-${round}-${choice.type}`}
+                player={p}
+                choice={choice}
+                position={spawns[p].position}
+                rotationY={spawns[p].rotationY}
+              />
+            ),
+          )}
           <TurnMonitor />
         </Physics>
       </Suspense>
 
       <AimArrow />
+      <CpuPlayer />
       <OrbitControls
         makeDefault
         enabled={!dragging}

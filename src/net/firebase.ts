@@ -34,8 +34,9 @@ export const db = getDatabase(app)
 
 if (usingEmulator) {
   const host = location.hostname
-  connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true })
-  connectDatabaseEmulator(db, host, 9000)
+  // Ports can be overridden when the defaults are busy (e.g. another copy's emulators are running).
+  connectAuthEmulator(auth, `http://${host}:${env.VITE_EMULATOR_AUTH_PORT || 9099}`, { disableWarnings: true })
+  connectDatabaseEmulator(db, host, Number(env.VITE_EMULATOR_DB_PORT || 9000))
 }
 
 export async function ensureSignedIn(): Promise<string> {

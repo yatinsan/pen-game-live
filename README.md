@@ -1,6 +1,6 @@
 # Pen Fight 3D
 
-Flick your pen, knock the other pen off the desk. React Three Fiber + Rapier physics, online play over Firebase Realtime Database.
+Flick your pen, knock the other pens off the desk — 2 to 6 players, last pen standing wins the round. React Three Fiber + Rapier physics, online play over Firebase Realtime Database.
 
 ## Run locally (no Firebase account needed)
 
@@ -10,7 +10,11 @@ npm run emulators   # terminal 1: local Firebase auth + database
 npm run dev         # terminal 2: the game
 ```
 
-Open the game in two browser tabs → "Play online" → create a room in one, join with the code in the other.
+Open the game in a few browser tabs → **Host a room** (pick 2–6 players) in one, then **Join** it from the room list (or by its 5-letter code) in the others. Everyone presses Ready; a full room starts by itself, or the host can start early with 2+.
+
+**Local play** needs no Firebase at all: 2–6 seats on one screen, each a person (pass the device) or a CPU.
+
+If ports 9099/9000 are taken, run the emulators on other ports and set `VITE_EMULATOR_AUTH_PORT` / `VITE_EMULATOR_DB_PORT` for `npm run dev` (and `AUTH_PORT` / `DB_PORT` for `npm run test:rules`).
 `npm run test:rules` checks the security rules against the running emulator.
 
 ## Use a real Firebase project
@@ -25,8 +29,11 @@ Open the game in two browser tabs → "Play online" → create a room in one, jo
 
 ## How online sync works
 
+- Rooms have numbered **seats** (`rooms/{code}/seats/{slot}`); joining claims a free seat in one atomic write, and the rules reject a seat someone else already took.
+- The host keeps the room's entry in **`lobbies/{code}`** (the public room list) fresh; it disappears when the host leaves or drops.
 - The shooter sends only their **move** (grab point, direction, power).
-- Both screens simulate that move; when the pens settle, the shooter sends the **result** (final pen positions + who fell) and the other screen snaps to it, so the screens can't drift apart.
-- `control/{match, round}` keeps both screens on the same round; either player can press *Next round* / *Rematch*.
+- Every screen simulates that move; when the pens settle, the shooter sends the **result** (final pen positions + who fell) and the others snap to it, so screens can't drift apart.
+- `control/{match, round}` keeps every screen on the same round; anyone can press *Next round* / *Rematch*; the host can go *Back to room* so new players can join.
+- If someone leaves mid-match their pen is out and the rest play on.
 
-Code: `src/net/online.ts` (rooms + sync), `src/net/firebase.ts` (init), `database.rules.json` (security).
+Code: `src/net/online.ts` (rooms + sync), `src/net/lobby.ts` (room list), `src/net/firebase.ts` (init), `database.rules.json` (security).

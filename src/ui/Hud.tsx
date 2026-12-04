@@ -1,63 +1,87 @@
 import { ROUNDS_TO_WIN } from '../game/constants'
 import { PEN_SPECS } from '../game/pens'
 import { controls, useGame, type PlayerId } from '../game/store'
-import { leaveRoom, requestNextRound, requestRematch } from '../net/online'
+import { leaveRoom, requestBackToRoom, requestNextRound, requestRematch, useOnline } from '../net/online'
 
-function PlayerPanel({ p }: { p: PlayerId }) {
-  const { names, pens, scores, turn, mode, kind, mySlot } = useGame()
+function PlayerPanel({ p, side }: { p: PlayerId; side: 'left' | 'right' | 'strip' }) {
+  const { names, pens, scores, turn, mode, kind, mySlot, cpu, alive, out } = useGame()
   const active = turn === p && mode === 'playing'
   const color = pens[p].color
+  const gone = out[p] || (mode === 'playing' && !alive[p])
+  const tag = kind === 'online' ? (p === mySlot ? ' (YOU)' : '') : cpu[p] ? ' (CPU)' : ''
   return (
-    <div className={`pp ${p === 0 ? 'left' : 'right'} ${active ? 'active' : ''}`} style={{ ['--pc' as string]: color }}>
+    <div className={`pp ${side} ${active ? 'active' : ''} ${gone ? 'gone' : ''}`} style={{ ['--pc' as string]: color }}>
       <div className="pp-top">
         <span className="pp-name">
           {names[p]}
-          {kind === 'online' && p === mySlot ? ' (YOU)' : ''}
+          {tag}
         </span>
       </div>
-      <div className="pp-pen">{PEN_SPECS[pens[p].type].name}</div>
+      <div className="pp-pen">{out[p] ? 'left the game' : gone ? 'off the desk!' : PEN_SPECS[pens[p].type].name}</div>
       <div className="pp-wins">
         {Array.from({ length: ROUNDS_TO_WIN }, (_, i) => (
           <i key={i} className={i < scores[p] ? 'won' : ''} />
         ))}
       </div>
-      {active && <div className="pp-turn">✎ your turn</div>}
+      {active && side !== 'strip' && <div className="pp-turn">✎ turn</div>}
     </div>
   )
 }
 
 export function Hud() {
   const g = useGame()
-  const { mode, kind, names, mySlot, turn, phase, scores, round, aim, dragging, message, roundWinner, notice, pens } = g
-  if (mode === 'menu' || mode === 'lobby') return null
+  const host = useOnline((o) => !!o.uid && o.uid === o.hostId)
+  const { mode, kind, names, turn, phase, scores, round, aim, dragging, message, roundWinner, notice, pens, cpu, out, lastKO } = g
+  if (mode === 'menu' || mode === 'lobby' || mode === 'localSetup') return null
 
   const online = kind === 'online'
   const myControl = controls(g, turn)
   const remoteAiming = !myControl
+  const seats = pens.map((_, i) => i).filter((i) => !out[i])
+  const humans = cpu.filter((c, i) => !c && !out[i]).length
 
   const quit = () => {
     if (online) leaveRoom()
     g.toMenu()
   }
   const next = () => (online ? requestNextRound() : g.nextRound())
-  const rematch = () => (online ? requestRematch() : g.startMatch({ kind, names, mySlot }))
+  const rematch = () => (online ? requestRematch() : g.startMatch({ kind, names, pens, cpu }))
 
   let banner: string
   if (phase === 'sim') banner = '...'
-  else if (kind === 'cpu' && turn === 1) banner = 'CPU is aiming…'
+  else if (!online && cpu[turn]) banner = `${names[turn]} (CPU) is aiming…`
   else if (remoteAiming) banner = `${names[turn]} is aiming…`
+  else if (!online && humans > 1) banner = `${names[turn]}'s turn! Drag back from your pen & let go`
   else banner = 'Your turn! Drag back from your pen & let go'
+
+  const standings = [...seats].sort((a, b) => scores[b] - scores[a])
 
   return (
     <div className="hud">
-      <PlayerPanel p={0} />
-      <div className="round-badge">
-        <div className="round-no">Round {round}</div>
-        <div className="vs">VS</div>
-      </div>
-      <PlayerPanel p={1} />
+      {pens.length === 2 ? (
+        <>
+          <PlayerPanel p={0} side="left" />
+          <div className="round-badge">
+            <div className="round-no">Round {round}</div>
+            <div className="vs">VS</div>
+          </div>
+          <PlayerPanel p={1} side="right" />
+        </>
+      ) : (
+        <>
+          <div className="pp-strip">
+            {pens.map((_, p) => (
+              <PlayerPanel key={p} p={p} side="strip" />
+            ))}
+          </div>
+          <div className="round-badge strip-badge">
+            <div className="round-no">Round {round}</div>
+          </div>
+        </>
+      )}
 
       {notice && <div className="notice">{notice}</div>}
+      {lastKO && mode === 'playing' && phase === 'aim' && <div className="ko-toast">{lastKO}</div>}
 
       {mode === 'playing' && (
         <div className="banner" style={{ color: pens[turn].color }}>
@@ -85,20 +109,38 @@ export function Hud() {
               {mode === 'matchOver' ? `${names[roundWinner]} wins!` : `${names[roundWinner]} takes round ${round}`}
             </h2>
             <p>{message}</p>
-            <p className="big">
-              {scores[0]} - {scores[1]}
-            </p>
+            {pens.length === 2 ? (
+              <p className="big">
+                {scores[0]} - {scores[1]}
+              </p>
+            ) : (
+              <ol className="standings">
+                {standings.map((p) => (
+                  <li key={p} style={{ color: pens[p].color }}>
+                    <span>{names[p]}</span>
+                    <span className="stars">
+                      {Array.from({ length: ROUNDS_TO_WIN }, (_, i) => (i < scores[p] ? '★' : '☆')).join('')}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
             {mode === 'roundOver' ? (
               <button onClick={next}>Next round</button>
             ) : (
               <div className="row">
                 <button onClick={rematch}>Rematch</button>
+                {online && host && (
+                  <button className="ghost" onClick={requestBackToRoom}>
+                    Back to room
+                  </button>
+                )}
                 <button className="ghost" onClick={quit}>
-                  {online ? 'Back to class' : 'Menu'}
+                  {online ? 'Leave room' : 'Menu'}
                 </button>
               </div>
             )}
-            {online && <p className="muted small">Either player can continue.</p>}
+            {online && <p className="muted small">Anyone in the room can continue.</p>}
           </div>
         </div>
       )}

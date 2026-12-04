@@ -33,6 +33,7 @@ export function Car({ index, choice, position, yaw }: CarProps) {
       spec,
       boostReady: 0,
       loose: false,
+      air: false,
       lastHit: null,
       input: { throttle: 0, steer: 0, boost: false },
       speed: 0,

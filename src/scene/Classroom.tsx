@@ -12,11 +12,7 @@ import type { ClassroomTextures } from './textures'
 
 // Room bounds (the play desk sits at the origin).
 export const ROOM = { left: -16, right: 16, back: -9, front: 14, ceiling: 12 }
-const ROOM_W = ROOM.right - ROOM.left
-const ROOM_D = ROOM.front - ROOM.back
-const ROOM_H = ROOM.ceiling - FLOOR_Y
-const MID_Z = (ROOM.back + ROOM.front) / 2
-const MID_Y = (ROOM.ceiling + FLOOR_Y) / 2
+export type Room = typeof ROOM
 
 const WALL = '#eadfc4'
 const STRIP = '#9db59b'
@@ -25,7 +21,9 @@ const FRAME = '#55625a'
 const STRIP_H = 2.4
 
 /** A wall plane with the green lower strip and a skirting board. */
-function Wall({ position, rotationY, width }: { position: [number, number, number]; rotationY: number; width: number }) {
+function Wall({ position, rotationY, width, ceiling }: { position: [number, number, number]; rotationY: number; width: number; ceiling: number }) {
+  const ROOM_H = ceiling - FLOOR_Y
+  const MID_Y = (ceiling + FLOOR_Y) / 2
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
       <mesh position={[0, MID_Y, 0]} receiveShadow>
@@ -49,12 +47,12 @@ function Wall({ position, rotationY, width }: { position: [number, number, numbe
   )
 }
 
-function Window({ z, tex }: { z: number; tex: ClassroomTextures | null }) {
+function Window({ z, tex, left }: { z: number; tex: ClassroomTextures | null; left: number }) {
   const W = 4
   const H = 5.2
   const y = 4.6
   return (
-    <group position={[ROOM.left + 0.02, y, z]} rotation={[0, Math.PI / 2, 0]}>
+    <group position={[left + 0.02, y, z]} rotation={[0, Math.PI / 2, 0]}>
       {/* the view outside (unlit so it glows like daylight) */}
       <mesh key={tex ? 'win-tex' : 'win'}>
         <planeGeometry args={[W, H]} />
@@ -202,7 +200,14 @@ function StudentDesk({ position, rotationY = 0, seed }: { position: [number, num
   )
 }
 
-export function Classroom({ tex }: { tex: ClassroomTextures | null }) {
+/**
+ * `room` sets the walls (a bigger play desk needs a bigger room);
+ * `spread` is how far left/right the other students' desks sit.
+ */
+export function Classroom({ tex, room = ROOM, spread = 10.5 }: { tex: ClassroomTextures | null; room?: Room; spread?: number }) {
+  const ROOM_W = room.right - room.left
+  const ROOM_D = room.front - room.back
+  const MID_Z = (room.back + room.front) / 2
   return (
     <>
       {/* floor */}
@@ -215,19 +220,19 @@ export function Classroom({ tex }: { tex: ClassroomTextures | null }) {
       </mesh>
 
       {/* walls */}
-      <Wall position={[0, 0, ROOM.back]} rotationY={0} width={ROOM_W} />
-      <Wall position={[0, 0, ROOM.front]} rotationY={Math.PI} width={ROOM_W} />
-      <Wall position={[ROOM.left, 0, MID_Z]} rotationY={Math.PI / 2} width={ROOM_D} />
-      <Wall position={[ROOM.right, 0, MID_Z]} rotationY={-Math.PI / 2} width={ROOM_D} />
+      <Wall position={[0, 0, room.back]} rotationY={0} width={ROOM_W} ceiling={room.ceiling} />
+      <Wall position={[0, 0, room.front]} rotationY={Math.PI} width={ROOM_W} ceiling={room.ceiling} />
+      <Wall position={[room.left, 0, MID_Z]} rotationY={Math.PI / 2} width={ROOM_D} ceiling={room.ceiling} />
+      <Wall position={[room.right, 0, MID_Z]} rotationY={-Math.PI / 2} width={ROOM_D} ceiling={room.ceiling} />
 
       {/* ceiling + strip lights */}
-      <mesh position={[0, ROOM.ceiling, MID_Z]} rotation={[Math.PI / 2, 0, 0]}>
+      <mesh position={[0, room.ceiling, MID_Z]} rotation={[Math.PI / 2, 0, 0]}>
         <planeGeometry args={[ROOM_W, ROOM_D]} />
         <meshStandardMaterial color="#f3eee0" roughness={1} />
       </mesh>
       {[-7, 7].flatMap((x) =>
         [-3, 7].map((z) => (
-          <mesh key={`${x}${z}`} position={[x, ROOM.ceiling - 0.05, z]} rotation={[Math.PI / 2, 0, 0]}>
+          <mesh key={`${x}${z}`} position={[x, room.ceiling - 0.05, z]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[1.2, 5]} />
             <meshBasicMaterial color="#fffdf2" toneMapped={false} />
           </mesh>
@@ -235,14 +240,14 @@ export function Classroom({ tex }: { tex: ClassroomTextures | null }) {
       )}
 
       {/* back wall: chalkboard + clock */}
-      <mesh key={tex ? 'board-tex' : 'board'} position={[0, 0.35, ROOM.back + 0.03]}>
+      <mesh key={tex ? 'board-tex' : 'board'} position={[0, 0.35, room.back + 0.03]}>
         <planeGeometry args={[11, 4.8]} />
         <meshStandardMaterial map={tex?.board ?? null} color={tex ? '#ffffff' : '#2f4a3a'} roughness={0.9} />
       </mesh>
-      <Clock position={[8.5, 4.6, ROOM.back + 0.1]} />
+      <Clock position={[8.5, 4.6, room.back + 0.1]} />
       {/* flag-style alphabet banner above the board */}
       {Array.from({ length: 13 }, (_, i) => (
-        <mesh key={i} position={[-6 + i, 4.1, ROOM.back + 0.04]}>
+        <mesh key={i} position={[-6 + i, 4.1, room.back + 0.04]}>
           <planeGeometry args={[0.8, 0.8]} />
           <meshStandardMaterial color={['#f6c445', '#ef7b6b', '#7cc3e8', '#8fd18a'][i % 4]} roughness={1} />
         </mesh>
@@ -250,15 +255,15 @@ export function Classroom({ tex }: { tex: ClassroomTextures | null }) {
 
       {/* left wall: windows */}
       {[-4, 2, 8].map((z) => (
-        <Window key={z} z={z} tex={tex} />
+        <Window key={z} z={z} tex={tex} left={room.left} />
       ))}
 
       {/* right wall: bulletin board + door */}
-      <mesh key={tex ? 'cork-tex' : 'cork'} position={[ROOM.right - 0.03, 3.2, -2]} rotation={[0, -Math.PI / 2, 0]}>
+      <mesh key={tex ? 'cork-tex' : 'cork'} position={[room.right - 0.03, 3.2, -2]} rotation={[0, -Math.PI / 2, 0]}>
         <planeGeometry args={[7, 4.4]} />
         <meshStandardMaterial map={tex?.cork ?? null} color={tex ? '#ffffff' : '#c89a62'} roughness={1} />
       </mesh>
-      <group position={[ROOM.right - 0.05, 0, 8.5]} rotation={[0, -Math.PI / 2, 0]}>
+      <group position={[room.right - 0.05, 0, 8.5]} rotation={[0, -Math.PI / 2, 0]}>
         <mesh position={[0, FLOOR_Y + 3.6, 0]}>
           <boxGeometry args={[3.4, 7.4, 0.1]} />
           <meshStandardMaterial color="#f5f0e2" roughness={0.6} />
@@ -278,7 +283,7 @@ export function Classroom({ tex }: { tex: ClassroomTextures | null }) {
       </group>
 
       {/* front wall: low bookshelf */}
-      <group position={[0, FLOOR_Y, ROOM.front - 0.8]}>
+      <group position={[0, FLOOR_Y, room.front - 0.8]}>
         <mesh position={[0, 1.5, 0]}>
           <boxGeometry args={[14, 3, 1.4]} />
           <meshStandardMaterial color="#a86a36" roughness={0.7} />
@@ -292,10 +297,10 @@ export function Classroom({ tex }: { tex: ClassroomTextures | null }) {
       </group>
 
       {/* the rest of the class */}
-      <StudentDesk position={[-10.5, 0, -4.5]} seed={1} />
-      <StudentDesk position={[10.5, 0, -4.5]} seed={2} />
-      <StudentDesk position={[-10.5, 0, 4.5]} seed={3} />
-      <StudentDesk position={[10.5, 0, 4.5]} seed={4} />
+      <StudentDesk position={[-spread, 0, -4.5]} seed={1} />
+      <StudentDesk position={[spread, 0, -4.5]} seed={2} />
+      <StudentDesk position={[-spread, 0, 4.5]} seed={3} />
+      <StudentDesk position={[spread, 0, 4.5]} seed={4} />
     </>
   )
 }

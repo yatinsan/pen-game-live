@@ -76,6 +76,7 @@ export function applySnapshot(snap: Snapshot, myCar: number) {
     const tumbling = st[15] === 1
     if (tumbling && !car.loose) {
       car.loose = true
+      car.air = false
       b.setEnabledRotations(true, true, true, true)
     }
     const hard = err > 0.9 || tumbling

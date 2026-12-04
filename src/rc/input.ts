@@ -3,7 +3,10 @@
  *   driver 1: W A S D + Space (boost), or the touch stick + boost button
  *   driver 2: arrow keys + Enter (boost)
  * With only one human, both key sets drive the same car.
+ * C switches the camera (follow car / overview).
  */
+import { toggleCam } from './camera'
+
 export interface DriveInput {
   /** -1 (reverse) … 1 (forward) */
   throttle: number
@@ -23,6 +26,7 @@ export function startKeyboard() {
     // Don't steal keys from text boxes (seat names on the setup screen).
     if ((e.target as HTMLElement)?.tagName === 'INPUT') return
     down.add(e.code)
+    if (e.code === 'KeyC' && !e.repeat) toggleCam()
     if (GAME_KEYS.has(e.code)) e.preventDefault()
   }
   const onUp = (e: KeyboardEvent) => down.delete(e.code)

@@ -7,6 +7,7 @@
  */
 import { create } from 'zustand'
 import type { CarChoice } from './cars'
+import type { MapId } from './maps'
 
 export type RcMode = 'setup' | 'countdown' | 'playing' | 'roundOver' | 'matchOver'
 
@@ -30,6 +31,8 @@ export interface RcState {
   mode: RcMode
   seats: RcSeat[]
   winsNeeded: number
+  /** which arena */
+  map: MapId
   round: number
   /** bumps on every new match so cars remount even when the round number repeats */
   matchId: number
@@ -41,13 +44,12 @@ export interface RcState {
 }
 
 export const COUNTDOWN = 3
-/** A round with no winner after this long goes to sudden death (the desk tilts the cars outward). */
-export const SUDDEN_DEATH_AFTER = 40
 
 export const useRc = create<RcState>(() => ({
   mode: 'setup',
   seats: [],
   winsNeeded: 3,
+  map: 'desk',
   round: 1,
   matchId: 0,
   alive: [],
@@ -74,11 +76,10 @@ function pushFeed(text: string, color: string) {
   later(2600, () => useRc.setState((s) => ({ feed: s.feed.filter((f) => f.id !== id) })))
 }
 
-/** performance.now() at the current round's "GO!" (for sudden death). */
-export const roundClock = { start: 0 }
-useRc.subscribe((s, prev) => {
-  if (s.mode === 'playing' && prev.mode !== 'playing') roundClock.start = performance.now()
-})
+/** Pick the arena (setup screen / online room only). */
+export function setMap(map: MapId) {
+  if (useRc.getState().map !== map) useRc.setState({ map })
+}
 
 /** Show these cars on the desk (setup screen / online room). */
 export function showSeats(seats: RcSeat[]) {

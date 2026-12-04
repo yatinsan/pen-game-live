@@ -2,7 +2,7 @@
  * Online RC Sumo rooms (Firebase Realtime Database).
  *
  * rcRooms/{code}
- *   hostId, title, createdAt, status: 'lobby' | 'playing', winsNeeded (1–5), cpus (0–5),
+ *   hostId, title, createdAt, status: 'lobby' | 'playing', winsNeeded (1–5), cpus (0–5), map ('desk' | 'big'),
  *   lobbyId: bumps each time the host goes back to the room (so old "ready"s don't count)
  *   players/{uid}: { name, car, color, ready (= lobbyId when ready), joined }
  *   game: the host's match state (seats, scores, alive, round, …), mirrored by guests
@@ -29,7 +29,8 @@ import { MAX_PLAYERS } from '../../game/constants'
 import { db, ensureSignedIn } from '../../net/firebase'
 import { myName } from '../../profile'
 import { CAR_COLORS, CAR_ORDER, CAR_SPECS, type CarChoice, type CarType } from '../cars'
-import { roundHooks, seatLeft, showSeats, startMatch, toSetup, useRc, type RcSeat, type RcState } from '../store'
+import { isMapId, type MapId } from '../maps'
+import { roundHooks, seatLeft, setMap, showSeats, startMatch, toSetup, useRc, type RcSeat, type RcState } from '../store'
 import { broadcast, dropPeer, startGuestLink, startHostLinks, stopLinks, type LinkState } from './link'
 import { net, type Snapshot } from './sync'
 
@@ -174,6 +175,7 @@ export function hostRcRoom() {
       status: 'lobby',
       winsNeeded: 3,
       cpus: 0,
+      map: loadMap(),
       lobbyId: 1,
       players: { [uid]: me(car) },
     })
@@ -230,6 +232,7 @@ function enter(code: string, uid: string) {
   watch('status', (v) => useRcNet.setState({ status: (v as 'lobby' | 'playing') ?? null }))
   watch('winsNeeded', (v) => useRcNet.setState({ winsNeeded: (v as number) ?? 3 }))
   watch('cpus', (v) => useRcNet.setState({ cpus: (v as number) ?? 0 }))
+  watch('map', (v) => setMap(isMapId(v) ? v : 'desk'))
   watch('lobbyId', (v) => useRcNet.setState({ lobbyId: (v as number) ?? 1 }))
   watch('players', (v) => {
     const players = (v ?? {}) as Record<string, RcPlayer>
@@ -329,6 +332,7 @@ function publishGame() {
     mode: s.mode,
     seats: s.seats,
     winsNeeded: s.winsNeeded,
+    map: s.map,
     round: s.round,
     matchId: s.matchId,
     alive: s.alive,
@@ -432,6 +436,7 @@ function mirrorGame(g: Partial<RcState> & { roundWinner?: number | null }) {
     mode: g.mode ?? 'setup',
     seats,
     winsNeeded: g.winsNeeded ?? 3,
+    map: isMapId(g.map) ? g.map : 'desk',
     round: g.round ?? 1,
     matchId: g.matchId ?? 0,
     alive: arr(g.alive, false),
@@ -458,6 +463,19 @@ export function setRcReady(ready: boolean) {
 export function setRcWins(n: number) {
   const { code } = useRcNet.getState()
   if (code && isRcHost()) set(roomRef(code, 'winsNeeded'), n)
+}
+
+const MAP_KEY = 'rcsumo.map'
+const loadMap = (): MapId => {
+  const m = localStorage.getItem(MAP_KEY)
+  return isMapId(m) ? m : 'desk'
+}
+
+export function setRcMap(m: MapId) {
+  const { code } = useRcNet.getState()
+  if (!code || !isRcHost()) return
+  localStorage.setItem(MAP_KEY, m)
+  set(roomRef(code, 'map'), m)
 }
 
 export function setRcCpus(n: number) {

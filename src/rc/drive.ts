@@ -4,9 +4,9 @@
  * limit (so a hard ram still shoves a car sideways), rolling drag and steering.
  */
 import type { RapierRigidBody } from '@react-three/rapier'
-import { DESK_D, DESK_W } from '../game/constants'
 import { BOOST_COOLDOWN, type CarSpec } from './cars'
 import type { DriveInput } from './input'
+import { arena, groundHeight, mapSpawns, nearRamp, onSurface, safety } from './maps'
 
 export interface CarRuntime {
   body: RapierRigidBody
@@ -15,6 +15,8 @@ export interface CarRuntime {
   boostReady: number
   /** rotations unlocked once the car leaves the desk, so it tumbles over the edge */
   loose: boolean
+  /** rotations unlocked on a ramp or in the air, so the car pitches and rolls; levelled again on landing */
+  air: boolean
   lastHit: { by: number; at: number } | null
   /** last input, for the wheel animation */
   input: DriveInput
@@ -37,13 +39,6 @@ export const cars: (CarRuntime | null)[] = []
 /** A hit counts as "who knocked you off" for this long. */
 export const BLAME_MS = 3000
 export const FALL_Y = -0.6
-const HALF_W = DESK_W / 2
-const HALF_D = DESK_D / 2
-
-export const onDesk = (x: number, z: number, margin = 0) => Math.abs(x) < HALF_W - margin && Math.abs(z) < HALF_D - margin
-
-/** How far a point is from the nearest desk edge (negative = off the desk). */
-export const edgeDistance = (x: number, z: number) => Math.min(HALF_W - Math.abs(x), HALF_D - Math.abs(z))
 
 /** The car's facing direction on the desk (model front is local +z). */
 export function heading(b: RapierRigidBody) {
@@ -55,24 +50,46 @@ export function heading(b: RapierRigidBody) {
 }
 
 /** One physics step of driving for one car. */
-/** `outward` is the sudden-death strength, 0 (off) to 1 (full). */
-export function driveCar(car: CarRuntime, input: DriveInput, dt: number, now: number, outward: number) {
+export function driveCar(car: CarRuntime, input: DriveInput, dt: number, now: number) {
   const { body: b, spec } = car
   const p = b.translation()
   car.input = input
+  if (car.loose) return
 
-  if (!onDesk(p.x, p.z)) {
-    // Over the edge: let it tip and tumble.
-    if (!car.loose) {
-      car.loose = true
-      b.setEnabledRotations(true, true, true, true)
-      const av = b.angvel()
-      b.setAngvel({ x: av.x + (Math.random() - 0.5) * 3, y: av.y, z: av.z + (Math.random() - 0.5) * 3 }, true)
-    }
+  const ground = groundHeight(p.x, p.z)
+  if (!onSurface(p.x, p.z) && ground === 0 && p.y < 0.12) {
+    // Over the edge or down a hole: let it tip and tumble.
+    car.loose = true
+    car.air = false
+    b.setEnabledRotations(true, true, true, true)
+    const av = b.angvel()
+    b.setAngvel({ x: av.x + (Math.random() - 0.5) * 3, y: av.y, z: av.z + (Math.random() - 0.5) * 3 }, true)
     return
   }
-  // Airborne (bounced up after a crash): no traction.
-  if (p.y > 0.3 || p.y < -0.25) return
+
+  // Ramps and jumps: free the car to pitch and roll, and set it level again once it's back on the flat.
+  const ramp = nearRamp(p.x, p.z)
+  const v0 = b.linvel()
+  if (!car.air && (ramp || p.y > ground + 0.15)) {
+    car.air = true
+    b.setEnabledRotations(true, true, true, true)
+  } else if (
+    car.air &&
+    !ramp &&
+    Math.abs(v0.y) < 1.2 &&
+    // landed on its wheels, or came to rest on its side / roof: set it back on its wheels
+    (p.y < ground + 0.1 || (Math.hypot(v0.x, v0.y, v0.z) < 0.3 && p.y < ground + 0.7))
+  ) {
+    car.air = false
+    const { yaw } = heading(b)
+    if (p.y > ground + 0.1) b.setTranslation({ x: p.x, y: ground + 0.02, z: p.z }, true)
+    b.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true)
+    b.setAngvel({ x: 0, y: b.angvel().y, z: 0 }, true)
+    b.setEnabledRotations(false, true, false, true)
+  }
+
+  // In the air (off a ramp, or bounced up in a crash): no traction.
+  if (p.y > ground + 0.25 || p.y < -0.25) return
 
   const { fx, fz } = heading(b)
   const v = b.linvel()
@@ -86,25 +103,15 @@ export function driveCar(car: CarRuntime, input: DriveInput, dt: number, now: nu
   const t = input.throttle
   const top = t >= 0 ? spec.maxSpeed : spec.maxSpeed * 0.55
   if (t !== 0 && (Math.sign(t) !== Math.sign(vf) || Math.abs(vf) < top)) along = t * spec.accel * (Math.sign(t) !== Math.sign(vf) && Math.abs(vf) > 0.3 ? 1.6 : 1)
-  // Sudden death (outward 0–1): the desk gets slippery and tips everyone toward the nearest edge.
-  const slip = 1 - outward * 0.75
   // Coasting: rolling drag.
-  if (t === 0) along = -Math.sign(vf) * Math.min(Math.abs(vf) / dt, 3 * slip)
+  if (t === 0) along = -Math.sign(vf) * Math.min(Math.abs(vf) / dt, 3)
 
   // Tyres resist sliding sideways, up to their grip.
   const lat = Math.hypot(lx, lz)
-  const latA = lat > 0 ? Math.min(lat / dt, spec.grip * slip) / lat : 0
-
-  let ox = 0
-  let oz = 0
-  if (outward > 0) {
-    const len = Math.hypot(p.x / HALF_W, p.z / HALF_D) || 1
-    ox = (p.x / HALF_W / len) * outward * 5
-    oz = (p.z / HALF_D / len) * outward * 5
-  }
+  const latA = lat > 0 ? Math.min(lat / dt, spec.grip) / lat : 0
 
   const m = b.mass()
-  b.applyImpulse({ x: m * dt * (fx * along - lx * latA + ox), y: 0, z: m * dt * (fz * along - lz * latA + oz) }, true)
+  b.applyImpulse({ x: m * dt * (fx * along - lx * latA), y: 0, z: m * dt * (fz * along - lz * latA) }, true)
 
   // Steering: ease the front wheels toward the stick...
   const target = input.steer
@@ -123,19 +130,33 @@ export function driveCar(car: CarRuntime, input: DriveInput, dt: number, now: nu
   }
 }
 
-/** Starting spots around an oval, every car facing the middle. */
-export function carSpawns(n: number) {
-  const a = n <= 2 ? 2.6 : 3.2
-  const b = n <= 2 ? 0 : 1.8
-  return Array.from({ length: n }, (_, i) => {
-    const t = Math.PI + (2 * Math.PI * i) / n
-    const x = a * Math.cos(t)
-    const z = b * Math.sin(t)
-    return { position: [x, 0.03, z] as [number, number, number], yaw: Math.atan2(-x, -z) }
-  })
-}
+/** Starting spots for the current map, every car facing the middle. */
+export const carSpawns = (n: number) => mapSpawns(arena.map, n)
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+
+/** Is the way ahead along this heading free of edges and holes for `len` units? */
+function clearPath(x: number, z: number, ang: number, len: number) {
+  for (let t = 0.6; t <= Math.max(0.6, len); t += 0.6) if (safety(x + Math.sin(ang) * t, z + Math.cos(ang) * t) < 0.35) return false
+  return true
+}
+
+/** The safest direction to head from here (away from edges and holes), preferring the way we're facing. */
+function escapeHeading(x: number, z: number, yaw: number) {
+  let best = yaw
+  let bestScore = -Infinity
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2
+    const score =
+      Math.min(safety(x + Math.sin(a) * 0.6, z + Math.cos(a) * 0.6), safety(x + Math.sin(a) * 1.2, z + Math.cos(a) * 1.2)) -
+      Math.abs(wrap(a - yaw)) * 0.15
+    if (score > bestScore) {
+      bestScore = score
+      best = a
+    }
+  }
+  return best
+}
 
 /** Per-CPU memory: when it got stuck in a shoving match, and when to stop backing off. */
 const brain: { stuckSince: number; escapeUntil: number; escape: DriveInput; chargeUntil: number }[] = []
@@ -154,7 +175,7 @@ export function cpuInput(me: number, alive: boolean[], now: number): DriveInput 
   if (now < mind.escapeUntil) {
     const k = Math.sign(mind.escape.throttle)
     // ...unless that would drive us off the desk.
-    if (edgeDistance(p.x + Math.sin(yaw) * k, p.z + Math.cos(yaw) * k) > 0.4) return mind.escape
+    if (safety(p.x + Math.sin(yaw) * k, p.z + Math.cos(yaw) * k) > 0.4) return mind.escape
     mind.escapeUntil = 0
   }
 
@@ -173,10 +194,9 @@ export function cpuInput(me: number, alive: boolean[], now: number): DriveInput 
   // Danger check: where will I be in a moment?
   const ax = p.x + v.x * 0.45
   const az = p.z + v.z * 0.45
-  if (edgeDistance(ax, az) < 0.7) {
-    const toC = Math.atan2(-p.x, -p.z)
-    const d = wrap(toC - yaw)
-    // Facing away from the centre and fast: brake and swing round.
+  if (safety(ax, az) < 0.7) {
+    const d = wrap(escapeHeading(p.x, p.z, yaw) - yaw)
+    // Facing the danger: brake and swing round.
     if (Math.abs(d) > 1.3) return { throttle: -1, steer: -Math.sign(d), boost: false }
     return { throttle: 1, steer: Math.max(-1, Math.min(1, d * 3)), boost: false }
   }
@@ -187,7 +207,7 @@ export function cpuInput(me: number, alive: boolean[], now: number): DriveInput 
     const o = cars[i]
     if (i === me || !o || !alive[i]) continue
     const q = o.body.translation()
-    const score = Math.hypot(q.x - p.x, q.z - p.z) + edgeDistance(q.x, q.z) * 1.5
+    const score = Math.hypot(q.x - p.x, q.z - p.z) + Math.max(0, safety(q.x, q.z)) * 1.5
     if (score < bestScore) {
       bestScore = score
       best = i
@@ -211,13 +231,22 @@ export function cpuInput(me: number, alive: boolean[], now: number): DriveInput 
     }
   }
   const dist = Math.hypot(tx - p.x, tz - p.z)
-  const d = wrap(Math.atan2(tx - p.x, tz - p.z) - yaw)
+  // Head straight for it, or swing a little either way to go round a hole.
+  const direct = Math.atan2(tx - p.x, tz - p.z)
+  let ang = direct
+  for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4]) {
+    if (clearPath(p.x, p.z, direct + off, Math.min(dist, 1.8))) {
+      ang = direct + off
+      break
+    }
+  }
+  const d = wrap(ang - yaw)
 
   if (Math.abs(d) > 2.3 && dist < 1.6) return { throttle: -0.8, steer: -Math.sign(d), boost: false }
   const steer = Math.max(-1, Math.min(1, d * 2.5))
   const throttle = Math.abs(d) < 1.1 ? 1 : 0.4
 
-  const safeAhead = edgeDistance(p.x + Math.sin(yaw) * 2, p.z + Math.cos(yaw) * 2) > 0
+  const safeAhead = [1, 2].every((t) => safety(p.x + Math.sin(yaw) * t, p.z + Math.cos(yaw) * t) > 0)
   const charging = now < mind.chargeUntil
   const boost =
     Math.abs(d) < 0.25 && dist < 2.8 && dist > 0.5 && safeAhead && now >= car.boostReady && (charging || Math.random() < 0.05)

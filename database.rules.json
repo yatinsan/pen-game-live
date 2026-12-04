@@ -115,6 +115,10 @@
           ".write": "auth != null && root.child('rcRooms').child($code).child('hostId').val() === auth.uid",
           ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5"
         },
+        "map": {
+          ".write": "auth != null && root.child('rcRooms').child($code).child('hostId').val() === auth.uid",
+          ".validate": "newData.val() === 'desk' || newData.val() === 'big'"
+        },
         "lobbyId": {
           ".write": "auth != null && root.child('rcRooms').child($code).child('hostId').val() === auth.uid",
           ".validate": "newData.isNumber()"

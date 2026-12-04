@@ -2,8 +2,10 @@
 export const RC_HOWTO = [
   'Drive with W A S D (or the arrow keys). Space = turbo boost.',
   'Second player on the same keyboard: arrow keys + Enter to boost.',
+  'The camera follows your car. Press C (or the 🎥 button) for the overview of the whole desk.',
   'On a phone: the stick on the left drives, the button on the right boosts.',
   'Ram the other cars off the desk. Hit them from the middle so they go outward!',
-  'Last car on the desk wins the round. After 40 s it’s sudden death: the desk gets slippery and tips everyone toward the edge.',
+  'Last car on the desk wins the round.',
+  'Giant desk map: don’t fall down the holes! Hit the ramps fast (or with turbo) to jump over them.',
   'Trucks are heavy and hard to push; buggies are quick but light.',
 ]

@@ -159,34 +159,6 @@ export function drawDeskWood() {
   const pencil = 'rgba(55,50,50,0.55)'
   const carved = 'rgba(70,35,12,0.55)'
 
-  // ---- the names ----
-  // hamdan + muhsin: blue ballpoint, boxed in a wobbly frame with stars
-  write('hamdan + muhsin', 250, 330, 84, blue, -0.07)
-  pen(blue, 4)
-  scribble(g, [[240, 250], [810, 205], [835, 345], [255, 385], [240, 250]], r, 6)
-  star(g, 870, 230, 26, r)
-  star(g, 200, 400, 20, r)
-  write('best friends 4ever', 330, 425, 44, 'rgba(35,58,140,0.6)', -0.07)
-
-  // vishnu + neethu: red ink, inside a big heart with an arrow through it
-  pen(red, 5)
-  g.save()
-  g.translate(1080, 640)
-  g.rotate(0.05)
-  g.beginPath()
-  g.moveTo(0, 175)
-  g.bezierCurveTo(-420, 20, -250, -190, 0, -70)
-  g.bezierCurveTo(250, -190, 420, 20, 0, 175)
-  g.stroke()
-  // arrow through the heart
-  scribble(g, [[-380, 110], [380, -120]], r, 2)
-  scribble(g, [[380, -120], [340, -125]], r, 1)
-  scribble(g, [[380, -120], [362, -85]], r, 1)
-  scribble(g, [[-380, 110], [-405, 90]], r, 1)
-  scribble(g, [[-380, 110], [-400, 130]], r, 1)
-  g.restore()
-  write('vishnu + neethu', 885, 660, 74, red, 0.05)
-
   // ---- doodles ----
   // carved heart + initials (old, top right)
   pen(carved, 3)

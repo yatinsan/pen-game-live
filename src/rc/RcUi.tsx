@@ -6,19 +6,23 @@ import { useProfile } from '../profile'
 import { PlayerCount, WinsPicker } from '../ui/controls'
 import { SettingsDialog } from '../ui/Settings'
 import { BOOST_COOLDOWN, CAR_COLORS, CAR_ORDER, CAR_SPECS, type CarChoice } from './cars'
+import { followIndex, toggleCam, useRcCam } from './camera'
 import { cars } from './drive'
 import { MAX_HUMANS, touch } from './input'
 import { RC_HOWTO } from './howto'
 import { LinkBadge, OnlineLobby, RoomPanel } from './RcOnline'
 import { leaveRcRoom, rcBackToRoom, rcRematch, useRcNet } from './net/room'
 import { net } from './net/sync'
-import { quitRc, rematch, showSeats, startMatch, SUDDEN_DEATH_AFTER, toSetup, useRc, type RcSeat } from './store'
+import { isMapId, MAPS, type MapId } from './maps'
+import { MapPicker } from './MapPicker'
+import { quitRc, rematch, setMap, showSeats, startMatch, toSetup, useRc, type RcSeat } from './store'
 
 const SETUP_KEY = 'rcsumo.setup'
 
 interface Setup {
   count: number
   wins: number
+  map: MapId
   seats: RcSeat[]
 }
 
@@ -27,6 +31,7 @@ function defaultSetup(): Setup {
   return {
     count: 2,
     wins: 3,
+    map: 'desk',
     seats: Array.from({ length: MAX_PLAYERS }, (_, i) => ({
       name: i === 0 ? me : `CPU ${i}`,
       cpu: i !== 0,
@@ -42,7 +47,7 @@ function loadSetup(): Setup {
     if (s.count >= 2 && s.count <= MAX_PLAYERS && s.seats?.length === MAX_PLAYERS) {
       // Seat 1 always carries your current name.
       s.seats[0].name = d.seats[0].name
-      return { ...d, ...s }
+      return { ...d, ...s, map: isMapId(s.map) ? s.map : 'desk' }
     }
   } catch {
     /* nothing saved */
@@ -91,9 +96,11 @@ function SetupSheet() {
 
 function LocalSetupBody() {
   const [setup, setSetup] = useState(loadSetup)
-  const { count, wins, seats } = setup
+  const { count, wins, seats, map } = setup
   const active = seats.slice(0, count)
   const humans = active.filter((s) => !s.cpu).length
+
+  useEffect(() => setMap(map), [map])
 
   useEffect(() => {
     showSeats(active)
@@ -137,6 +144,10 @@ function LocalSetupBody() {
       <div className="local-count">
         Wins needed: <WinsPicker value={wins} onChange={(w) => save({ ...setup, wins: w })} />
       </div>
+      <div className="local-count map-row">
+        Map: <MapPicker value={map} onChange={(m) => save({ ...setup, map: m })} />
+      </div>
+      <p className="muted small">{MAPS[map].blurb}</p>
 
       <ul className="seats local rc-seats">
         {active.map((s, i) => {
@@ -282,16 +293,6 @@ function BoostMeters() {
   )
 }
 
-/** Mounted when a round starts playing; shows the warning once sudden death begins. */
-function SuddenDeath() {
-  const [on, setOn] = useState(false)
-  useEffect(() => {
-    const t = setTimeout(() => setOn(true), SUDDEN_DEATH_AFTER * 1000)
-    return () => clearTimeout(t)
-  }, [])
-  return on ? <div className="notice sudden">Sudden death! The desk is getting slippery…</div> : null
-}
-
 /** "GO!" for a moment when the countdown ends. */
 function Go() {
   const [show, setShow] = useState(true)
@@ -317,6 +318,8 @@ function Hud() {
   const quit = () => (online ? leaveRcRoom() : toSetup())
   const standings = seats.map((_, i) => i).sort((a, b) => scores[b] - scores[a])
   const winner = roundWinner !== null ? seats[roundWinner] : null
+  const follow = useRcCam((c) => c.follow)
+  const canFollow = followIndex(s) >= 0
 
   return (
     <div className="hud">
@@ -360,7 +363,6 @@ function Hud() {
           </div>
         ))}
 
-      {mode === 'playing' && <SuddenDeath key={`sd-${s.matchId}-${round}`} />}
       {humans > 0 && (mode === 'playing' || mode === 'countdown') && <BoostMeters />}
       {coarse && humans > 0 && (mode === 'playing' || mode === 'countdown') && <TouchControls />}
 
@@ -427,6 +429,11 @@ function Hud() {
           <button className="ghost small-btn" title="Settings" onClick={() => setDialog(true)}>
             ⚙
           </button>
+          {canFollow && (
+            <button className="ghost small-btn" title="Switch camera (C)" onClick={toggleCam}>
+              🎥 {follow ? 'Overview' : 'Follow car'}
+            </button>
+          )}
           <button className="ghost small-btn" onClick={quit}>
             {online ? 'Leave' : 'Menu'}
           </button>

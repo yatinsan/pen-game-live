@@ -4,6 +4,9 @@ import { onlineAvailable, usingEmulator } from '../net/firebase'
 import { NumberPick, WinsPicker } from '../ui/controls'
 import { CarShowroom } from './CarShowroom'
 import { CAR_SPECS, type CarChoice } from './cars'
+import { MapPicker } from './MapPicker'
+import { MAPS } from './maps'
+import { useRc } from './store'
 import {
   hostRcRoom,
   joinRcRoom,
@@ -12,6 +15,7 @@ import {
   roomSeats,
   setMyCar,
   setRcCpus,
+  setRcMap,
   setRcReady,
   setRcWins,
   startRcLobby,
@@ -102,6 +106,7 @@ export function LinkBadge() {
 export function RoomPanel() {
   const { code, title, players, uid, hostId, lobbyId, winsNeeded, cpus, error } = useRcNet()
   const host = !!uid && uid === hostId
+  const map = useRc((s) => s.map)
   const [copied, setCopied] = useState(false)
   const mine = uid ? players[uid] : undefined
   const myCar: CarChoice = mine ? { type: mine.car, color: mine.color } : loadCar()
@@ -179,13 +184,18 @@ export function RoomPanel() {
               <span>Wins needed</span>
               <WinsPicker value={winsNeeded} onChange={setRcWins} disabled={!host} />
             </div>
+            <div className="setting-row map-setting">
+              <span>Map</span>
+              <MapPicker value={map} onChange={setRcMap} disabled={!host} />
+            </div>
+            <p className="muted small">{MAPS[map].blurb}</p>
             {host ? (
               <div className="setting-row">
                 <span>CPU cars</span>
                 <NumberPick from={0} to={Math.max(0, MAX_PLAYERS - humans)} value={Math.min(cpus, MAX_PLAYERS - humans)} onChange={setRcCpus} />
               </div>
             ) : (
-              <p className="muted small">The host picks the wins needed and CPU cars.</p>
+              <p className="muted small">The host picks the map, wins needed and CPU cars.</p>
             )}
           </div>
           {error && <p className="error">{error}</p>}

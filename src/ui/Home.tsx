@@ -1,21 +1,11 @@
 import { useEffect, useState } from 'react'
-import { MAX_PLAYERS, MIN_PLAYERS, ROUNDS_TO_WIN } from '../game/constants'
+import { MAX_PLAYERS } from '../game/constants'
+import { loadChoice } from '../game/pens'
 import { useGame } from '../game/store'
 import { onlineAvailable, usingEmulator } from '../net/firebase'
 import { enterRoom, hasSavedName, hostRoom, isOpen, MIN_NAME, setName, startLobby, useLobby } from '../net/lobby'
 import { useOnline } from '../net/online'
-
-export function PlayerCount({ value, onChange }: { value: number; onChange: (n: number) => void }) {
-  return (
-    <span className="count-pick">
-      {Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => i + MIN_PLAYERS).map((n) => (
-        <button key={n} type="button" className={`count ${value === n ? 'picked' : ''}`} onClick={() => onChange(n)}>
-          {n}
-        </button>
-      ))}
-    </span>
-  )
-}
+import { SettingsDialog } from './Settings'
 
 /** Main screen: local play, host a room, or join one from the list. */
 export function Home() {
@@ -25,10 +15,10 @@ export function Home() {
   const busy = useOnline((s) => s.busy)
   const [joined, setJoined] = useState(hasSavedName)
   const [draft, setDraft] = useState(name)
-  const [hosting, setHosting] = useState(false)
-  const [size, setSize] = useState(4)
   const [code, setCode] = useState('')
   const [copied, setCopied] = useState(false)
+  const [dialog, setDialog] = useState<'settings' | null>(null)
+  const myPen = loadChoice()
 
   useEffect(() => {
     if (onlineAvailable && joined) startLobby()
@@ -86,8 +76,7 @@ export function Home() {
           Pen <span>Fight</span>
         </h1>
         <p className="muted">
-          Flick your pen, knock the others off the desk. Last pen standing takes the round — first to {ROUNDS_TO_WIN}{' '}
-          wins. 2–{MAX_PLAYERS} players.
+          Flick your pen, knock the others off the desk. Last pen standing takes the round. 2–{MAX_PLAYERS} players.
         </p>
 
         <label className="name-field">
@@ -95,9 +84,18 @@ export function Home() {
           <input value={name} maxLength={16} onChange={(e) => setName(e.target.value)} placeholder="your name" />
         </label>
 
+        <div className="row mode-row tools-row">
+          <button className="ghost small-btn" onClick={() => useGame.getState().toMyPen()}>
+            <span className="swatch mini" style={{ background: myPen.color }} /> My pen
+          </button>
+          <button className="ghost small-btn" onClick={() => setDialog('settings')}>
+            ⚙ Settings
+          </button>
+        </div>
+
         <div className="row mode-row">
           <button onClick={() => useGame.getState().toLocalSetup()}>Local play</button>
-          <button disabled={!canOnline} onClick={() => setHosting(true)}>
+          <button disabled={!canOnline} onClick={() => hostRoom(MAX_PLAYERS)}>
             Host a room
           </button>
         </div>
@@ -154,7 +152,8 @@ export function Home() {
                   <span className="pname">
                     <b>{r.title}</b>
                     <small className="muted">
-                      {r.count}/{r.max} players · {r.status === 'playing' ? 'in a game' : r.count >= r.max ? 'full' : 'waiting'}
+                      {r.count} {r.count === 1 ? 'player' : 'players'} ·{' '}
+                      {r.count >= r.max ? 'full' : r.status === 'playing' ? 'playing — join next round' : 'open — join in!'}
                     </small>
                   </span>
                   <button className="small-btn" disabled={!isOpen(r) || !canOnline} onClick={() => enterRoom(r.code)}>
@@ -171,31 +170,8 @@ export function Home() {
         {usingEmulator && <p className="muted small">Using the local Firebase emulator.</p>}
       </div>
 
-      {hosting && (
-        <div className="overlay modal">
-          <form
-            className="card"
-            onSubmit={(e) => {
-              e.preventDefault()
-              setHosting(false)
-              hostRoom(size)
-            }}
-          >
-            <h2>Host a room</h2>
-            <p className="muted">How many players?</p>
-            <PlayerCount value={size} onChange={setSize} />
-            <p className="muted small">The game starts when everyone's ready (you can start early with 2+).</p>
-            <div className="row">
-              <button type="submit" disabled={busy}>
-                Create room
-              </button>
-              <button type="button" className="ghost" onClick={() => setHosting(false)}>
-                Cancel
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
+
     </div>
   )
 }

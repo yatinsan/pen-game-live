@@ -4,6 +4,7 @@ import { OrbitControls } from '@react-three/drei'
 import { Physics } from '@react-three/rapier'
 import { spawnsFor } from '../game/constants'
 import { CpuPlayer } from '../game/CpuPlayer'
+import { useSettings } from '../game/settings'
 import { useGame } from '../game/store'
 import { AimArrow } from './AimArrow'
 import { Desk } from './Desk'
@@ -15,11 +16,12 @@ export function GameScene() {
   const matchId = useGame((s) => s.matchId)
   const dragging = useGame((s) => s.dragging)
   const pens = useGame((s) => s.pens)
+  const high = useSettings((s) => s.quality === 'high')
   const out = useGame((s) => s.out)
   const spawns = spawnsFor(pens.length)
 
   return (
-    <Canvas shadows camera={{ position: [0, 7, 9.5], fov: 45 }} style={{ touchAction: 'none' }}>
+    <Canvas shadows={high} dpr={high ? [1, 2] : 1} camera={{ position: [0, 7, 9.5], fov: 45 }} style={{ touchAction: 'none' }}>
       <color attach="background" args={['#eadfc4']} />
       <fog attach="fog" args={['#eadfc4', 30, 70]} />
       {/* warm afternoon light through the classroom window */}

@@ -81,7 +81,8 @@ function refreshRooms() {
   useLobby.setState({ rooms })
 }
 
-export const isOpen = (r: RoomInfo) => r.status === 'lobby' && r.count < r.max
+/** Has a free seat (joining a game in progress is fine: you play from the next round). */
+export const isOpen = (r: RoomInfo) => r.count < r.max
 
 export function setName(raw: string) {
   const name = raw.slice(0, 16)

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
+import { sfx } from '../game/sound'
 import { PEN_COLORS, PEN_ORDER, PEN_SPECS, isPenType, saveChoice, type PenChoice } from '../game/pens'
 import { useGame } from '../game/store'
-import { canStart, leaveRoom, seated, setMyChoice, setReady, startOnlineMatch, useOnline } from '../net/online'
+import { changeMyPen, isActive, leaveRoom, seated, setMyChoice, setReady, setWinsNeeded, startOnlineMatch, useOnline } from '../net/online'
+import { WinsPicker } from './controls'
 
 function Bars({ label, n }: { label: string; n: number }) {
   return (
@@ -73,9 +75,11 @@ export function PenPicker({
 }
 
 /** The online room: who's here, pick your pen, ready up. */
+const COUNTDOWN = 5
+
 export function PenSelect() {
   const mode = useGame((s) => s.mode)
-  const { uid, players, status, code, hostId, title, maxPlayers, busy } = useOnline()
+  const { uid, players, status, code, hostId, title, maxPlayers, winsNeeded } = useOnline()
   const [copied, setCopied] = useState(false)
 
   const me = uid ? players[uid] : undefined
@@ -97,6 +101,36 @@ export function PenSelect() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show, clash])
 
+  // Everyone (2+) ready → count down from 5 on every screen; the host starts the match at 0.
+  const host = uid === hostId
+  const allReady = show && list.length >= 2 && list.every((p) => p.connected && p.ready)
+  const [count, setCount] = useState<number | null>(null)
+  useEffect(() => {
+    if (!allReady) {
+      setCount(null)
+      return
+    }
+    let n = COUNTDOWN
+    setCount(n)
+    sfx.tick()
+    const id = window.setInterval(() => {
+      n--
+      setCount(n)
+      if (n > 0) return sfx.tick()
+      window.clearInterval(id)
+      sfx.go()
+      if (host) startOnlineMatch()
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [allReady, host, list.length])
+
+  // A pop when someone joins or readies up.
+  const joinedOrReady = list.length * 10 + list.filter((p) => p.ready).length
+  useEffect(() => {
+    if (show) sfx.pop()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [joinedOrReady])
+
   if (!show || !me || !mine) return null
 
   function choose(c: PenChoice) {
@@ -104,18 +138,21 @@ export function PenSelect() {
     setMyChoice(c)
   }
 
-  const host = uid === hostId
   const taken = new Map(others.map((o) => [o.color ?? '', o.name]))
   const readyCount = list.filter((p) => p.ready).length
-  const startable = canStart()
 
   let footNote: string
   if (list.length < 2) footNote = `Waiting for players — share code ${code}`
-  else if (host) footNote = startable ? 'Everyone is ready!' : `${readyCount}/${list.length} ready`
-  else footNote = `${readyCount}/${list.length} ready · the host starts the game`
+  else if (count !== null) footNote = 'Everyone is ready!'
+  else footNote = `${readyCount}/${list.length} ready · starts when everyone is ready`
 
   return (
     <div className="select-panel">
+      {count !== null && (
+        <div className="countdown" key={count}>
+          {count > 0 ? count : 'GO!'}
+        </div>
+      )}
       <div className="select-head">
         <h2>
           {title}{' '}
@@ -143,43 +180,109 @@ export function PenSelect() {
       </div>
 
       <ul className="seats">
-        {Array.from({ length: maxPlayers }, (_, slot) => {
-          const p = list.find((x) => x.slot === slot)
-          if (!p)
-            return (
-              <li key={slot} className="seat empty">
-                <span className="muted">empty seat…</span>
-              </li>
-            )
-          return (
-            <li key={slot} className={`seat ${p.uid === uid ? 'me' : ''}`} style={{ ['--pc' as string]: p.color }}>
-              <span className="swatch mini" style={{ background: p.color }} />
-              <b>{p.name}</b>
-              {p.uid === hostId && <small className="muted"> (host)</small>}
-              <small className={p.ready ? 'ok' : 'muted'}>
-                {' '}
-                {!p.connected ? 'offline' : p.ready ? 'ready!' : isPenType(p.pen) ? PEN_SPECS[p.pen].name : '…'}
-              </small>
-            </li>
-          )
-        })}
+        {list.map((p) => (
+          <li key={p.uid} className={`seat ${p.uid === uid ? 'me' : ''}`} style={{ ['--pc' as string]: p.color }}>
+            <span className="swatch mini" style={{ background: p.color }} />
+            <b>{p.name}</b>
+            {p.uid === hostId && <small className="muted"> (host)</small>}
+            <small className={p.ready ? 'ok' : 'muted'}>
+              {' '}
+              {!p.connected ? 'offline' : p.ready ? 'ready!' : isPenType(p.pen) ? PEN_SPECS[p.pen].name : '…'}
+            </small>
+          </li>
+        ))}
+        {list.length < maxPlayers && (
+          <li className="seat empty">
+            <span className="muted">anyone can join… ({maxPlayers - list.length} spots left)</span>
+          </li>
+        )}
       </ul>
 
       <PenPicker choice={mine} onChoose={choose} taken={taken} disabled={me.ready} />
 
+      <div className="wins-row">
+        <span>Wins needed:</span>
+        <WinsPicker value={winsNeeded} onChange={setWinsNeeded} disabled={!host || count !== null} />
+        <small className="muted">{host ? 'first to win this many rounds' : 'set by the host'}</small>
+      </div>
+
       <div className="select-foot">
         <div className="opp-status">{footNote}</div>
-        <div className="row tight">
-          <button className={`ready-btn ${me.ready ? 'is-ready' : ''}`} onClick={() => setReady(!me.ready)}>
-            {me.ready ? 'Not ready' : 'Ready!'}
-          </button>
-          {host && (
-            <button className="ready-btn" disabled={!startable || busy} onClick={() => startOnlineMatch()}>
-              Start ({list.length})
-            </button>
-          )}
-        </div>
+        <button className={`ready-btn ${me.ready ? 'is-ready' : ''}`} onClick={() => setReady(!me.ready)}>
+          {me.ready ? 'Not ready' : 'Ready!'}
+        </button>
       </div>
+    </div>
+  )
+}
+
+/** Joined while a game is running: watch the score and pick a pen until your round starts. */
+export function WaitingRoom() {
+  const mode = useGame((s) => s.mode)
+  const { uid, players, status, code, title, control, winsNeeded } = useOnline()
+  const me = uid ? players[uid] : undefined
+  if (mode !== 'lobby' || status !== 'playing' || !me) return null
+
+  const list = seated(players)
+  const others = list.filter((p) => p.uid !== uid)
+  const playing = control ? list.filter((p) => isActive(p, control.match, control.round)) : []
+  const mine: PenChoice = { type: isPenType(me.pen) ? me.pen : 'ballpoint', color: me.color ?? PEN_COLORS[me.slot % PEN_COLORS.length] }
+  const when =
+    me.joinAt && control && me.joinAt.match === control.match ? `round ${me.joinAt.round}` : 'the next match'
+
+  return (
+    <div className="select-panel">
+      <div className="select-head">
+        <h2>
+          {title} <small className="muted code-btn">code: {code}</small>
+        </h2>
+        <button
+          className="ghost small-btn"
+          onClick={() => {
+            leaveRoom()
+            useGame.getState().toMenu()
+          }}
+        >
+          Leave
+        </button>
+      </div>
+
+      <div className="waiting-note">
+        <span className="spinner small" /> Game in progress — you jump in at the start of <b>{when}</b>.
+      </div>
+
+      <ul className="seats">
+        {playing.map((p) => (
+          <li key={p.uid} className="seat" style={{ ['--pc' as string]: p.color }}>
+            <span className="swatch mini" style={{ background: p.color }} />
+            <b>{p.name}</b>
+            <small className="muted">
+              {' '}
+              {'★'.repeat(control?.scores?.[p.slot] ?? 0)}
+              {'☆'.repeat(Math.max(0, winsNeeded - (control?.scores?.[p.slot] ?? 0)))}
+            </small>
+          </li>
+        ))}
+        {list
+          .filter((p) => !playing.includes(p))
+          .map((p) => (
+            <li key={p.uid} className={`seat ${p.uid === uid ? 'me' : ''}`} style={{ ['--pc' as string]: p.color }}>
+              <span className="swatch mini" style={{ background: p.color }} />
+              <b>{p.name}</b>
+              <small className="muted"> waiting…</small>
+            </li>
+          ))}
+      </ul>
+
+      <p className="muted small">Pick your pen while you wait:</p>
+      <PenPicker
+        choice={mine}
+        taken={new Map(others.map((o) => [o.color ?? '', o.name]))}
+        onChoose={(c) => {
+          saveChoice(c)
+          changeMyPen(c)
+        }}
+      />
     </div>
   )
 }

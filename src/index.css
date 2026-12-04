@@ -196,7 +196,8 @@ input:focus { border-bottom-color: var(--ink); }
 }
 .ruler-num { position: absolute; right: 8px; bottom: 2px; font: 18px var(--hand); color: #5a3b16; }
 
-.menu-btn { position: absolute; bottom: 22px; right: 14px; font-size: 18px; padding: 4px 14px; }
+.menu-btn { position: absolute; bottom: 22px; right: 14px; display: flex; gap: 8px; }
+.menu-btn button { font-size: 18px; padding: 4px 14px; pointer-events: auto; }
 
 /* round / match result: graded in red teacher's ink */
 .result .ko { font: 56px var(--marker); color: var(--red-ink); transform: rotate(-5deg); margin-bottom: 4px; }
@@ -287,3 +288,46 @@ input:focus { border-bottom-color: var(--ink); }
   .ko-toast { font-size: 20px; white-space: normal; width: 80%; text-align: center; }
   .seat-name { width: 90px; }
 }
+
+/* ---- dialogs: settings, pen pickers ---- */
+.card.dialog { max-width: 560px; text-align: left; max-height: 90vh; overflow-y: auto; }
+.card.dialog h2 { text-align: center; }
+.picker-in-card .pen-cards { padding-left: 2px; }
+.seat-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.tools-row { margin: 0 0 4px; }
+.tools-row button { flex: 1; }
+.settings { display: flex; flex-direction: column; gap: 8px; }
+.setting { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 21px; min-height: 40px; }
+.setting input[type=range] { width: 160px; margin: 0; border: none; accent-color: var(--ink); }
+.toggle { min-width: 70px; padding: 2px 10px; font-size: 18px; background: var(--paper); color: #8a8478; border-color: #8a8478; }
+.toggle.on { color: #1f7a33; border-color: #1f7a33; background: linear-gradient(transparent 55%, #c8f5b0 55%, #c8f5b0 88%, transparent 88%), var(--paper); }
+.seg { display: inline-flex; gap: 6px; }
+.howto { margin-top: 6px; font-size: 19px; }
+.howto summary { font: 21px var(--marker); color: var(--ink); cursor: pointer; }
+.howto ul { margin: 6px 0 0; padding-left: 20px; }
+.wins-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font: 22px var(--marker); color: var(--ink); margin: 0 0 12px; }
+.wins-row small { font: 16px var(--hand); }
+.count:disabled { opacity: .35; }
+
+/* ---- big countdown before a match ---- */
+.countdown {
+  position: fixed; left: 50%; top: 22%; z-index: 30; pointer-events: none;
+  font: 140px var(--marker); color: var(--red-ink); text-shadow: 3px 3px 0 #fff, 6px 6px 0 rgba(0,0,0,.15);
+  animation: count-pop 1s ease-out forwards;
+}
+@keyframes count-pop {
+  0% { transform: translateX(-50%) scale(1.8) rotate(-8deg); opacity: 0; }
+  20% { transform: translateX(-50%) scale(1) rotate(-4deg); opacity: 1; }
+  100% { transform: translateX(-50%) scale(.85) rotate(-4deg); opacity: .2; }
+}
+
+/* ---- My pen showcase ---- */
+.pen-showcase-label {
+  position: absolute; top: 18px; left: 50%; transform: translateX(-50%) rotate(-2deg); z-index: 6; pointer-events: none;
+  font: 44px var(--marker); text-shadow: 2px 2px 0 #fff, 4px 4px 0 rgba(0,0,0,.12);
+}
+
+/* ---- waiting to join a game in progress ---- */
+.waiting-note { display: flex; align-items: center; gap: 10px; font-size: 21px; margin: 0 0 10px; color: var(--ink); }
+.spinner.small { width: 20px; height: 20px; margin: 0; border-width: 2.5px; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

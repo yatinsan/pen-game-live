@@ -31,6 +31,8 @@ export interface Spawn {
  * along the oval so nobody starts pointing straight at someone. Player 0 is on the left.
  */
 export function spawnsFor(n: number): Spawn[] {
+  // A single pen (the "My pen" showcase) sits near the back so the picker below doesn't cover it.
+  if (n === 1) return [{ position: [0, 0.15, -1.4], rotationY: 0.12 }]
   if (n <= 2) {
     return [
       { position: [-2.2, 0.15, 0], rotationY: Math.PI / 2 },

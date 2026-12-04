@@ -2,10 +2,12 @@
  * Online play over Firebase Realtime Database.
  *
  * rooms/{code}
- *   hostId, title, maxPlayers (2–6), createdAt, status: 'lobby' | 'playing'
+ *   hostId, title, maxPlayers (2–6), winsNeeded (1–5), createdAt, status: 'lobby' | 'playing'
  *   seats/{slot}: uid                         ← one write claims a seat; the rules stop two people taking the same one
- *   players/{uid}: { name, slot, connected, pen, color, ready }
- *   control: { match, round }                 ← which match/round every screen should be on
+ *   players/{uid}: { name, slot, connected, pen, color, ready, joinAt? }
+ *     joinAt: { match, round } ← joined mid-game: sits out until that round starts
+ *   control: { match, round, scores?, winner? } ← which match/round every screen should be on
+ *     (scores/winner let someone who joins mid-match catch up)
  *   matches/{match}/moves/{key}: Move + round   ← the shooter's input
  *   matches/{match}/results/{moveKey}: { poses, fallen }  ← shooter's final positions
  *
@@ -30,7 +32,7 @@ import {
   type DatabaseReference,
 } from 'firebase/database'
 import { MAX_PLAYERS, MIN_PLAYERS } from '../game/constants'
-import { applyMove, netHooks, type Move, type PenPose } from '../game/flick'
+import { applyMove, netHooks, penBodies, type Move, type PenPose } from '../game/flick'
 import { PEN_COLORS, isPenType, type PenChoice } from '../game/pens'
 import { useGame, type PlayerId } from '../game/store'
 import { db, ensureSignedIn } from './firebase'
@@ -42,6 +44,14 @@ export interface RoomPlayer {
   pen?: string
   color?: string
   ready?: boolean
+  joinAt?: { match: number; round: number }
+}
+
+export interface Control {
+  match: number
+  round: number
+  scores?: Record<string, number>
+  winner?: number
 }
 
 export interface TurnResult {
@@ -55,8 +65,10 @@ interface OnlineState {
   hostId: string | null
   title: string
   maxPlayers: number
+  winsNeeded: number
   status: 'lobby' | 'playing' | null
   players: Record<string, RoomPlayer>
+  control: Control | null
   error: string
   busy: boolean
 }
@@ -67,8 +79,10 @@ export const useOnline = create<OnlineState>(() => ({
   hostId: null,
   title: '',
   maxPlayers: 2,
+  winsNeeded: 2,
   status: null,
   players: {},
+  control: null,
   error: '',
   busy: false,
 }))
@@ -82,7 +96,7 @@ const lobbyRef = (code: string) => ref(db, `lobbies/${code}`)
 // ---- session state (module-level, one room at a time) ----
 let unsubs: (() => void)[] = []
 let matchUnsubs: (() => void)[] = []
-let control: { match: number; round: number } | null = null
+let control: Control | null = null
 let activeMatch = 0
 let currentMoveKey: string | null = null
 let heartbeat: number | undefined
@@ -116,9 +130,13 @@ function toArray<T>(v: unknown, n: number, fallback: T): T[] {
   return Array.from({ length: n }, (_, i) => src[i] ?? fallback)
 }
 
-/** Seat-indexed names/pens for a match; empty seats are marked out. */
-function matchSeats() {
-  const list = seated(useOnline.getState().players)
+/** Is this player in the game at (match, round)? Mid-game joiners wait for their round. */
+export const isActive = (p: RoomPlayer | undefined, match: number, round: number) =>
+  !!p && (!p.joinAt || match > p.joinAt.match || (match === p.joinAt.match && round >= p.joinAt.round))
+
+/** Seat-indexed names/pens of the players in (match, round); everyone else's seat is out. */
+function matchSeats(match: number, round: number) {
+  const list = seated(useOnline.getState().players).filter((p) => isActive(p, match, round))
   const n = Math.max(MIN_PLAYERS, ...list.map((p) => p.slot + 1))
   const names = Array.from({ length: n }, () => '—')
   const pens: PenChoice[] = Array.from({ length: n }, (_, i) => ({ type: 'ballpoint', color: PEN_COLORS[i % PEN_COLORS.length] }))
@@ -159,6 +177,7 @@ export function createRoom(name: string, choice: PenChoice, maxPlayers: number) 
         hostId: uid,
         title: `${name}'s desk`.slice(0, 24),
         maxPlayers: max,
+        winsNeeded: 2,
         createdAt: serverTimestamp(),
         status: 'lobby',
         seats: { 0: uid },
@@ -184,12 +203,14 @@ export function joinRoom(rawCode: string, name: string, choice: PenChoice) {
       // Rejoining (e.g. after a refresh)
       await update(roomRef(code, `players/${uid}`), { connected: true })
     } else {
-      if (room.status !== 'lobby') throw new Error('That game has already started.')
       const max: number = room.maxPlayers ?? 2
       const taken = new Set(Object.keys(room.seats ?? {}).map(Number))
       // Two different colours look better; take the first one nobody has.
       const used = new Set(Object.values(players).map((p) => p.color))
       const color = used.has(choice.color) ? (PEN_COLORS.find((c) => !used.has(c)) ?? choice.color) : choice.color
+      // Game already running: take a seat now, play from the next round.
+      const ctl: Control | null = room.status === 'playing' ? (room.control ?? null) : null
+      const joinAt = ctl ? { match: ctl.match, round: ctl.round + 1 } : null
       let joined = false
       for (let slot = 0; slot < max && !joined; slot++) {
         if (taken.has(slot)) continue
@@ -198,7 +219,7 @@ export function joinRoom(rawCode: string, name: string, choice: PenChoice) {
         try {
           await update(roomRef(code), {
             [`seats/${slot}`]: uid,
-            [`players/${uid}`]: { name, slot, connected: true, pen: choice.type, color, ready: false },
+            [`players/${uid}`]: { name, slot, connected: true, pen: choice.type, color, ready: false, ...(joinAt ? { joinAt } : {}) },
           })
           joined = true
         } catch {
@@ -206,6 +227,12 @@ export function joinRoom(rawCode: string, name: string, choice: PenChoice) {
         }
       }
       if (!joined) throw new Error('That room is full.')
+      if (joinAt) {
+        // If a round started while we were joining, wait for the one after it instead.
+        const now = (await get(roomRef(code, 'control'))).val() as Control | null
+        if (now && now.match === joinAt.match && now.round >= joinAt.round)
+          await set(roomRef(code, `players/${uid}/joinAt`), { match: now.match, round: now.round + 1 })
+      }
     }
     enterRoom(code, uid)
     return code
@@ -225,10 +252,10 @@ function enterRoom(code: string, uid: string) {
     onValue(roomRef(code, 'players'), (s) => {
       useOnline.setState({ players: s.val() ?? {} })
       // Show everyone's picks on the desk while choosing.
-      if (useOnline.getState().status === 'lobby') previewPens()
+      if (useOnline.getState().status === 'lobby' || useGame.getState().mode === 'lobby') previewPens()
+      else applyPenChanges()
       checkPlayers()
       publishLobby()
-      autoStart()
     }),
     onValue(roomRef(code, 'hostId'), (s) => {
       if (!s.exists()) {
@@ -240,20 +267,20 @@ function enterRoom(code: string, uid: string) {
       }
       useOnline.setState({ hostId: s.val() })
       startHosting()
-      autoStart()
     }),
     onValue(roomRef(code, 'title'), (s) => useOnline.setState({ title: s.val() ?? code })),
     onValue(roomRef(code, 'maxPlayers'), (s) => useOnline.setState({ maxPlayers: s.val() ?? 2 })),
+    onValue(roomRef(code, 'winsNeeded'), (s) => useOnline.setState({ winsNeeded: s.val() ?? 2 })),
     onValue(roomRef(code, 'status'), (s) => {
       const prev = useOnline.getState().status
       useOnline.setState({ status: s.val() })
       if (s.val() === 'lobby' && prev === 'playing') backToRoom()
       syncControl()
       publishLobby()
-      autoStart()
     }),
     onValue(roomRef(code, 'control'), (s) => {
       control = s.val()
+      useOnline.setState({ control })
       syncControl()
     }),
     // React to local game changes (round finished → maybe advance; turn changed → apply queued move)
@@ -306,15 +333,6 @@ function publishLobby() {
   }).catch(() => {})
 }
 
-/** Room full and everyone ready → the host starts the match without waiting for the button. */
-function autoStart() {
-  const { status, players, busy, maxPlayers } = useOnline.getState()
-  const list = Object.values(players)
-  if (isHost() && status === 'lobby' && !busy && list.length === maxPlayers && list.every((p) => p.connected && p.ready)) {
-    startOnlineMatch()
-  }
-}
-
 export function canStart() {
   const { status, players } = useOnline.getState()
   const list = Object.values(players)
@@ -350,21 +368,69 @@ function checkPlayers() {
 }
 
 /** Bring this screen to the match/round named by `control`. */
+let syncing = false
 function syncControl() {
-  const { status } = useOnline.getState()
+  // Our own state changes below re-trigger this via the store subscription: don't re-enter.
+  if (syncing) return
+  syncing = true
+  try {
+    syncControlNow()
+  } finally {
+    syncing = false
+  }
+}
+
+function syncControlNow() {
+  const { status, uid, players, winsNeeded } = useOnline.getState()
   const slot = mySlot()
   if (status !== 'playing' || !control || slot === null) return
+  // Joined mid-game: sit in the waiting room until our round comes.
+  if (!isActive(players[uid!], control.match, control.round)) return
   const g = useGame.getState()
 
   if (control.match !== activeMatch) {
     activeMatch = control.match
     attachMatch(control.match)
-    const { names, pens, out } = matchSeats()
+    const { names, pens, out } = matchSeats(control.match, control.round)
     matchRoster = new Map(names.map((n, i) => [i, n] as const).filter(([i]) => !out[i]))
-    g.startMatch({ kind: 'online', names, pens, out, mySlot: slot })
+    g.startMatch({ kind: 'online', names, pens, out, mySlot: slot, roundsToWin: winsNeeded })
+    if (control.round > 1) {
+      // Catching up mid-match (we just joined, or refreshed): take the scores so far and
+      // start this round exactly as everyone else did.
+      const scores = names.map((_, i) => control!.scores?.[i] ?? 0)
+      useGame.setState({ scores, round: control.round - 1, roundWinner: control.winner ?? null, mode: 'roundOver' })
+      useGame.getState().nextRound()
+    }
     return
   }
-  if (g.kind === 'online' && g.mode === 'roundOver' && control.round > g.round) g.nextRound()
+  if (g.kind === 'online' && g.mode === 'roundOver' && control.round > g.round) {
+    applyPenChanges()
+    seatJoiners(control.match, control.round)
+    g.nextRound()
+  }
+}
+
+/** Players whose waiting is over this round get a seat in the running match. */
+function seatJoiners(match: number, round: number) {
+  const g = useGame.getState()
+  const fresh = seated(useOnline.getState().players).filter(
+    (p) => p.joinAt && isActive(p, match, round) && (p.slot >= g.pens.length || g.out[p.slot]),
+  )
+  if (!fresh.length) return
+  g.addSeats(fresh.map((p) => ({ slot: p.slot, name: p.name, pen: choiceOf(p) })))
+  for (const p of fresh) matchRoster.set(p.slot, p.name)
+}
+
+/** Between rounds players may swap pens: copy their picks into the game (seen on the next spawn). */
+function applyPenChanges() {
+  const g = useGame.getState()
+  if (g.kind !== 'online' || g.mode === 'playing' || g.mode === 'lobby') return
+  for (const p of seated(useOnline.getState().players)) {
+    if (p.slot >= g.pens.length || g.out[p.slot]) continue
+    const c = choiceOf(p)
+    const cur = g.pens[p.slot]
+    if (cur.type !== c.type || cur.color !== c.color) useGame.getState().setPenFor(p.slot, c)
+  }
 }
 
 /** Status went back to 'lobby': everyone returns to pen select, un-readied. */
@@ -409,6 +475,12 @@ function drainMoves() {
     return drainMoves()
   }
   if (g.round !== next.move.round || g.turn !== next.move.by) return
+  // The pen may not be on the desk yet (e.g. this tab was in the background while the
+  // round started): keep the move and try again shortly instead of losing it.
+  if (!penBodies[next.move.by]) {
+    window.setTimeout(drainMoves, 200)
+    return
+  }
   moveQueue.shift()
   currentMoveKey = next.key
   applyMove(next.move)
@@ -447,6 +519,19 @@ export function setMyChoice(choice: PenChoice) {
   update(roomRef(code, `players/${uid}`), { pen: choice.type, color: choice.color, ready: false })
 }
 
+/** Between rounds: switch my pen for the next round (leaves the ready flag alone). */
+export function changeMyPen(choice: PenChoice) {
+  const { code, uid } = useOnline.getState()
+  if (!code || !uid) return
+  update(roomRef(code, `players/${uid}`), { pen: choice.type, color: choice.color })
+}
+
+/** Host: how many round wins take the match. */
+export function setWinsNeeded(n: number) {
+  const { code } = useOnline.getState()
+  if (code && isHost()) set(roomRef(code, 'winsNeeded'), Math.min(5, Math.max(1, n))).catch(() => {})
+}
+
 export function setReady(ready: boolean) {
   const { code, uid } = useOnline.getState()
   if (!code || !uid) return
@@ -464,8 +549,13 @@ export function startOnlineMatch() {
 export function requestNextRound() {
   const { code } = useOnline.getState()
   if (!code || !control) return
-  const round = useGame.getState().round + 1
-  if (control.round < round) set(roomRef(code, 'control/round'), round)
+  const g = useGame.getState()
+  const round = g.round + 1
+  if (control.round >= round) return
+  // Scores and last winner travel with the round, so people joining mid-match can catch up.
+  const scores: Record<string, number> = {}
+  g.scores.forEach((n, i) => !g.out[i] && (scores[i] = n))
+  update(roomRef(code, 'control'), { round, scores, winner: g.roundWinner ?? 0 })
 }
 
 export function requestRematch() {

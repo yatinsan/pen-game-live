@@ -1,6 +1,7 @@
 import type { RapierRigidBody } from '@react-three/rapier'
 import { MAX_IMPULSE, MAX_PLAYERS, MIN_IMPULSE } from './constants'
 import { PEN_SPECS } from './pens'
+import { sfx } from './sound'
 import { useGame, type PlayerId, type Vec3 } from './store'
 
 /** Live physics bodies of every seat's pen, registered by <Pen> (null = no pen on the desk). */
@@ -13,6 +14,9 @@ export interface Move {
   power: number
 }
 
+/** Spin from an off-centre grab is limited to what a grab this far from the centre would give. */
+const MAX_SPIN_ARM = 0.35
+
 /** Set by the online layer to send moves made on this screen. */
 export const netHooks: { onLocalMove?: (move: Move) => void } = {}
 
@@ -23,13 +27,19 @@ export function applyMove({ by, origin, dir, power }: Move) {
   // Scale by sqrt(mass): heavy pens still move, but slower; light pens zip.
   const mass = PEN_SPECS[useGame.getState().pens[by].type].mass
   const mag = (MIN_IMPULSE + power * (MAX_IMPULSE - MIN_IMPULSE)) * Math.sqrt(mass)
-  const c = body.translation()
-  // Apply at the grab point (at the pen's centre height) so off-centre hits spin the pen.
-  body.applyImpulseAtPoint(
-    { x: dir[0] * mag, y: 0, z: dir[2] * mag },
-    { x: origin[0], y: c.y, z: origin[2] },
-    true,
-  )
+  const F = { x: dir[0] * mag, y: 0, z: dir[2] * mag }
+  // Push through the centre of mass, so the flick itself never tips the pen up…
+  body.applyImpulse(F, true)
+  // …and turn the grab point into a flat spin (yaw only), capped. Applying the whole push at
+  // the grab point spun pens grabbed near the end so fast that the cap and clip bounced them
+  // off the desk like a wobbly wheel.
+  const com = body.worldCom()
+  const rx = origin[0] - com.x
+  const rz = origin[2] - com.z
+  const maxTwist = mag * MAX_SPIN_ARM
+  const twist = Math.max(-maxTwist, Math.min(maxTwist, rz * F.x - rx * F.z))
+  body.applyTorqueImpulse({ x: 0, y: twist, z: 0 }, true)
+  sfx.flick(power)
   useGame.getState().beginSim()
 }
 

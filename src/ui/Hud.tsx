@@ -1,10 +1,13 @@
-import { ROUNDS_TO_WIN } from '../game/constants'
+import { useEffect, useState } from 'react'
 import { PEN_SPECS } from '../game/pens'
+import { PenChangeDialog } from './PenChange'
+import { SettingsDialog } from './Settings'
 import { controls, useGame, type PlayerId } from '../game/store'
+import { useSettings } from '../game/settings'
 import { leaveRoom, requestBackToRoom, requestNextRound, requestRematch, useOnline } from '../net/online'
 
 function PlayerPanel({ p, side }: { p: PlayerId; side: 'left' | 'right' | 'strip' }) {
-  const { names, pens, scores, turn, mode, kind, mySlot, cpu, alive, out } = useGame()
+  const { names, pens, scores, turn, mode, kind, mySlot, cpu, alive, out, roundsToWin } = useGame()
   const active = turn === p && mode === 'playing'
   const color = pens[p].color
   const gone = out[p] || (mode === 'playing' && !alive[p])
@@ -19,7 +22,7 @@ function PlayerPanel({ p, side }: { p: PlayerId; side: 'left' | 'right' | 'strip
       </div>
       <div className="pp-pen">{out[p] ? 'left the game' : gone ? 'off the desk!' : PEN_SPECS[pens[p].type].name}</div>
       <div className="pp-wins">
-        {Array.from({ length: ROUNDS_TO_WIN }, (_, i) => (
+        {Array.from({ length: roundsToWin }, (_, i) => (
           <i key={i} className={i < scores[p] ? 'won' : ''} />
         ))}
       </div>
@@ -31,8 +34,15 @@ function PlayerPanel({ p, side }: { p: PlayerId; side: 'left' | 'right' | 'strip
 export function Hud() {
   const g = useGame()
   const host = useOnline((o) => !!o.uid && o.uid === o.hostId)
-  const { mode, kind, names, turn, phase, scores, round, aim, dragging, message, roundWinner, notice, pens, cpu, out, lastKO } = g
-  if (mode === 'menu' || mode === 'lobby' || mode === 'localSetup') return null
+  const koPopups = useSettings((s) => s.koPopups)
+  const [dialog, setDialog] = useState<'pen' | 'settings' | null>(null)
+  // The pen dialog only belongs between rounds: close it when play resumes.
+  const playing = g.mode === 'playing'
+  useEffect(() => {
+    if (playing) setDialog((d) => (d === 'pen' ? null : d))
+  }, [playing])
+  const { mode, kind, names, turn, phase, scores, round, aim, dragging, message, roundWinner, notice, pens, cpu, out, lastKO, roundsToWin } = g
+  if (mode === 'menu' || mode === 'lobby' || mode === 'localSetup' || mode === 'myPen') return null
 
   const online = kind === 'online'
   const myControl = controls(g, turn)
@@ -45,7 +55,8 @@ export function Hud() {
     g.toMenu()
   }
   const next = () => (online ? requestNextRound() : g.nextRound())
-  const rematch = () => (online ? requestRematch() : g.startMatch({ kind, names, pens, cpu }))
+  const rematch = () => (online ? requestRematch() : g.startMatch({ kind, names, pens, cpu, roundsToWin }))
+  const canChangePen = online ? !out[g.mySlot] : cpu.some((c, i) => !c && !out[i])
 
   let banner: string
   if (phase === 'sim') banner = '...'
@@ -81,7 +92,7 @@ export function Hud() {
       )}
 
       {notice && <div className="notice">{notice}</div>}
-      {lastKO && mode === 'playing' && phase === 'aim' && <div className="ko-toast">{lastKO}</div>}
+      {koPopups && lastKO && mode === 'playing' && phase === 'aim' && <div className="ko-toast">{lastKO}</div>}
 
       {mode === 'playing' && (
         <div className="banner" style={{ color: pens[turn].color }}>
@@ -119,17 +130,29 @@ export function Hud() {
                   <li key={p} style={{ color: pens[p].color }}>
                     <span>{names[p]}</span>
                     <span className="stars">
-                      {Array.from({ length: ROUNDS_TO_WIN }, (_, i) => (i < scores[p] ? '★' : '☆')).join('')}
+                      {Array.from({ length: roundsToWin }, (_, i) => (i < scores[p] ? '★' : '☆')).join('')}
                     </span>
                   </li>
                 ))}
               </ol>
             )}
             {mode === 'roundOver' ? (
-              <button onClick={next}>Next round</button>
+              <div className="row">
+                <button onClick={next}>Next round</button>
+                {canChangePen && (
+                  <button className="ghost" onClick={() => setDialog('pen')}>
+                    Change pen
+                  </button>
+                )}
+              </div>
             ) : (
               <div className="row">
                 <button onClick={rematch}>Rematch</button>
+                {canChangePen && (
+                  <button className="ghost" onClick={() => setDialog('pen')}>
+                    Change pen
+                  </button>
+                )}
                 {online && host && (
                   <button className="ghost" onClick={requestBackToRoom}>
                     Back to room
@@ -146,10 +169,18 @@ export function Hud() {
       )}
 
       {mode === 'playing' && (
-        <button className="menu-btn ghost" onClick={quit}>
-          {online ? 'Quit' : 'Menu'}
-        </button>
+        <div className="menu-btn">
+          <button className="ghost small-btn" title="Settings" onClick={() => setDialog('settings')}>
+            ⚙
+          </button>
+          <button className="ghost small-btn" onClick={quit}>
+            {online ? 'Quit' : 'Menu'}
+          </button>
+        </div>
       )}
+
+      {dialog === 'pen' && <PenChangeDialog onClose={() => setDialog(null)} />}
+      {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { MAX_PLAYERS } from '../game/constants'
 import { PEN_COLORS, PEN_ORDER, PEN_SPECS, loadChoice, type PenChoice } from '../game/pens'
 import { useGame } from '../game/store'
 import { useLobby } from '../net/lobby'
-import { PlayerCount } from './Home'
+import { PlayerCount, WinsPicker } from './controls'
 import { PenPicker } from './PenSelect'
 
 interface Seat {
@@ -24,14 +24,28 @@ function defaultSeats(): Seat[] {
   )
 }
 
-function loadSetup(): { count: number; seats: Seat[] } {
+interface Setup {
+  count: number
+  wins: number
+  seats: Seat[]
+}
+
+function loadSetup(): Setup {
+  let setup: Setup = { count: 2, wins: 2, seats: defaultSeats() }
   try {
     const s = JSON.parse(localStorage.getItem(SETUP_KEY) ?? '')
-    if (s.count >= 2 && s.count <= MAX_PLAYERS && s.seats?.length === MAX_PLAYERS) return s
+    if (s.count >= 2 && s.count <= MAX_PLAYERS && s.seats?.length === MAX_PLAYERS) setup = { wins: 2, ...s }
   } catch {
     /* nothing saved */
   }
-  return { count: 2, seats: defaultSeats() }
+  // Seat 1 uses the pen picked in "My pen"; anyone else with that colour moves to a free one.
+  const seats = setup.seats.map((x) => ({ ...x, pen: { ...x.pen } }))
+  seats[0].pen = loadChoice()
+  for (let i = 1; i < seats.length; i++) {
+    const used = new Set(seats.slice(0, i).map((x) => x.pen.color))
+    if (used.has(seats[i].pen.color)) seats[i].pen.color = PEN_COLORS.find((c) => !used.has(c)) ?? seats[i].pen.color
+  }
+  return { ...setup, seats }
 }
 
 /** Local play: 2–6 seats on this screen, each a person (pass the device) or the CPU. */
@@ -41,7 +55,7 @@ export function LocalSetup() {
 }
 
 function SetupPanel() {
-  const [{ count, seats }, setSetup] = useState(loadSetup)
+  const [{ count, wins, seats }, setSetup] = useState(loadSetup)
   const [editing, setEditing] = useState(0)
 
   const active = seats.slice(0, count)
@@ -52,12 +66,12 @@ function SetupPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count, JSON.stringify(active.map((s) => s.pen))])
 
-  const save = (next: { count: number; seats: Seat[] }) => {
+  const save = (next: Setup) => {
     setSetup(next)
     localStorage.setItem(SETUP_KEY, JSON.stringify(next))
   }
   const setSeat = (i: number, patch: Partial<Seat>) =>
-    save({ count, seats: seats.map((s, j) => (j === i ? { ...s, ...patch } : s)) })
+    save({ count, wins, seats: seats.map((s, j) => (j === i ? { ...s, ...patch } : s)) })
 
   const setCount = (n: number) => {
     // A newly added seat must not share a colour with anyone already playing.
@@ -66,7 +80,7 @@ function SetupPanel() {
       const used = new Set(next.slice(0, i).map((s) => s.pen.color))
       if (used.has(next[i].pen.color)) next[i].pen = { ...next[i].pen, color: PEN_COLORS.find((c) => !used.has(c))! }
     }
-    save({ count: n, seats: next })
+    save({ count: n, wins, seats: next })
     if (editing >= n) setEditing(0)
   }
 
@@ -80,6 +94,7 @@ function SetupPanel() {
       names: active.map((s, i) => s.name.trim() || `Player ${i + 1}`),
       pens: active.map((s) => s.pen),
       cpu: active.map((s) => s.cpu),
+      roundsToWin: wins,
     })
 
   return (
@@ -93,6 +108,9 @@ function SetupPanel() {
 
       <div className="local-count">
         Players: <PlayerCount value={count} onChange={setCount} />
+      </div>
+      <div className="local-count">
+        Wins needed: <WinsPicker value={wins} onChange={(w) => save({ count, wins: w, seats })} />
       </div>
 
       <ul className="seats local">

@@ -1,7 +1,10 @@
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { FALL_Y } from '../game/constants'
+import { useAfterPhysicsStep } from '@react-three/rapier'
+import { DESK_D, DESK_W, FALL_Y } from '../game/constants'
 import { applySnapshot, penBodies, snapshotPens } from '../game/flick'
+import { buzz } from '../game/settings'
+import { sfx } from '../game/sound'
 import { useGame } from '../game/store'
 import { currentResult, sendResult } from '../net/online'
 
@@ -10,8 +13,23 @@ const STILL_TIME = 0.4
 /** Online, non-shooter: how long to keep simulating after the result arrives before snapping. */
 const MAX_WAIT_AFTER_RESULT = 1.2
 
+/** Fastest a pen over the desk may move upward: enough for a little hop (~7 cm), never a launch. */
+const MAX_HOP_SPEED = 1.2
+
 /** While a flick plays out, watches the pens and ends the turn when everything settles. */
 export function TurnMonitor() {
+  // Keep pens on the desk: a fast spin or roll over the cap/clip can otherwise bounce a pen
+  // into the air. Runs every fixed physics step, so every screen does the same thing.
+  useAfterPhysicsStep(() => {
+    for (const b of penBodies) {
+      if (!b) continue
+      const p = b.translation()
+      if (Math.abs(p.x) > DESK_W / 2 || Math.abs(p.z) > DESK_D / 2 || p.y < 0) continue
+      const v = b.linvel()
+      if (v.y > MAX_HOP_SPEED) b.setLinvel({ x: v.x, y: MAX_HOP_SPEED, z: v.z }, true)
+    }
+  })
+
   const m = useRef({
     active: false,
     elapsed: 0,
@@ -37,7 +55,11 @@ export function TurnMonitor() {
       const b = penBodies[i]
       if (!alive || !b) return // pens already off the desk don't count
       const p = b.translation()
-      if (p.y < FALL_Y) st.fallen[i] = true
+      if (p.y < FALL_Y && !st.fallen[i]) {
+        st.fallen[i] = true
+        sfx.fall()
+        buzz(80)
+      }
       if (st.fallen[i]) return // don't wait for a pen tumbling to the floor
       const v = b.linvel()
       const w = b.angvel()

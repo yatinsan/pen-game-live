@@ -5,6 +5,7 @@ import { Mesh, Plane, Raycaster, Vector2, Vector3 } from 'three'
 import { MAX_DRAG } from '../game/constants'
 import { flick, penBodies } from '../game/flick'
 import { PEN_SPECS, type PenChoice } from '../game/pens'
+import { sfx } from '../game/sound'
 import { controls, useGame, type PlayerId, type Vec3 } from '../game/store'
 import { apothem, buildPen } from './penModel'
 
@@ -99,6 +100,15 @@ export function Pen({ player, choice, position, rotationY }: PenProps) {
         angularDamping={spec.angularDamping}
         ccd
         canSleep
+        onCollisionEnter={({ other }) => {
+          // Clack when two pens hit, louder for harder hits.
+          const me = body.current
+          const them = other.rigidBody
+          if (!me || !them || !them.isDynamic()) return
+          const a = me.linvel()
+          const b = them.linvel()
+          sfx.hit(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) / 6)
+        }}
       >
         <ConvexHullCollider
           args={[model.colliders.body.points]}
@@ -120,7 +130,7 @@ export function Pen({ player, choice, position, rotationY }: PenProps) {
             position={model.colliders.clip.position}
             mass={model.colliders.clip.mass}
             friction={0.4}
-            restitution={0.5}
+            restitution={0}
           />
         )}
         <group

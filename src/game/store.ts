@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { ROUNDS_TO_WIN } from './constants'
 import { PEN_COLORS, type PenChoice } from './pens'
 
-export type Mode = 'menu' | 'localSetup' | 'lobby' | 'playing' | 'roundOver' | 'matchOver'
+export type Mode = 'menu' | 'myPen' | 'localSetup' | 'lobby' | 'playing' | 'roundOver' | 'matchOver'
 export type Phase = 'aim' | 'sim'
 /** Seat number, 0…5. */
 export type PlayerId = number
@@ -25,6 +25,8 @@ export interface MatchOptions {
   out?: boolean[]
   /** Online only: which pen this browser controls. */
   mySlot?: PlayerId
+  /** Round wins needed to take the match (default 2). */
+  roundsToWin?: number
 }
 
 interface GameState {
@@ -39,6 +41,7 @@ interface GameState {
   /** Pens still on the desk this round. */
   alive: boolean[]
   mySlot: PlayerId
+  roundsToWin: number
   matchId: number
   round: number
   turn: PlayerId
@@ -64,8 +67,13 @@ interface GameState {
   toMenu: () => void
   toLobby: () => void
   toLocalSetup: () => void
+  toMyPen: () => void
+  /** Online: players who joined mid-match take their seats (call just before nextRound). */
+  addSeats: (seats: { slot: PlayerId; name: string; pen: PenChoice }[]) => void
   setNotice: (n: string) => void
   setPens: (pens: PenChoice[]) => void
+  /** Between rounds: swap one seat's pen (takes effect when the next round's pens spawn). */
+  setPenFor: (p: PlayerId, choice: PenChoice) => void
 }
 
 /** Can the person at this screen flick pen `p`? */
@@ -98,6 +106,7 @@ export const useGame = create<GameState>((set, get) => ({
   out: [false, false],
   alive: [true, true],
   mySlot: 0,
+  roundsToWin: ROUNDS_TO_WIN,
   matchId: 0,
   round: 1,
   turn: 0,
@@ -110,7 +119,7 @@ export const useGame = create<GameState>((set, get) => ({
   dragging: false,
   notice: '',
 
-  startMatch: ({ kind, names, pens, cpu, out, mySlot = 0 }) =>
+  startMatch: ({ kind, names, pens, cpu, out, mySlot = 0, roundsToWin = ROUNDS_TO_WIN }) =>
     set((s) => {
       const n = pens.length
       const o = out ?? fill(n, false)
@@ -123,6 +132,7 @@ export const useGame = create<GameState>((set, get) => ({
         out: o,
         alive: o.map((x) => !x),
         mySlot,
+        roundsToWin,
         matchId: s.matchId + 1,
         round: 1,
         turn: firstIn(o),
@@ -212,8 +222,27 @@ export const useGame = create<GameState>((set, get) => ({
   toMenu: () => set({ mode: 'menu', aim: null, dragging: false, notice: '' }),
   toLobby: () => set({ mode: 'lobby', aim: null, dragging: false, notice: '' }),
   toLocalSetup: () => set({ mode: 'localSetup', aim: null, dragging: false, notice: '' }),
+  toMyPen: () => set({ mode: 'myPen', aim: null, dragging: false, notice: '' }),
+  addSeats: (seats) =>
+    set((s) => {
+      if (!seats.length) return {}
+      const n = Math.max(s.pens.length, ...seats.map((x) => x.slot + 1))
+      const grow = <T,>(arr: T[], v: T) => Array.from({ length: n }, (_, i) => (i < arr.length ? arr[i] : v))
+      const names = grow(s.names, '—')
+      const pens = grow(s.pens, s.pens[0])
+      const out = grow(s.out, true)
+      const scores = grow(s.scores, 0)
+      for (const x of seats) {
+        names[x.slot] = x.name
+        pens[x.slot] = x.pen
+        out[x.slot] = false
+        scores[x.slot] = 0
+      }
+      return { names, pens, out, scores, cpu: grow(s.cpu, false), alive: grow(s.alive, false) }
+    }),
   setNotice: (notice) => set({ notice }),
   setPens: (pens) => set({ pens, out: pens.map(() => false), alive: pens.map(() => true), cpu: pens.map(() => false) }),
+  setPenFor: (p, choice) => set((s) => ({ pens: s.pens.map((c, i) => (i === p ? choice : c)) })),
 }))
 
 function finishRound(
@@ -234,6 +263,6 @@ function finishRound(
     roundWinner: winner,
     message,
     lastKO: '',
-    mode: scores[winner] >= ROUNDS_TO_WIN ? 'matchOver' : 'roundOver',
+    mode: scores[winner] >= s.roundsToWin ? 'matchOver' : 'roundOver',
   })
 }

@@ -24,14 +24,19 @@
         "title": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24" },
         "maxPlayers": { ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 6 && (!data.exists() || data.val() === newData.val())" },
         "createdAt": { ".validate": "newData.isNumber()" },
+        // Round wins needed to take the match; only the host changes it.
+        "winsNeeded": {
+          ".write": "auth != null && root.child('rooms').child($code).child('hostId').val() === auth.uid",
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5"
+        },
         "status": {
           ".write": "auth != null && root.child('rooms').child($code).child('hostId').val() === auth.uid",
           ".validate": "newData.val() === 'lobby' || newData.val() === 'playing'"
         },
-        // seats/{slot}: uid. Claimed once (while in the lobby, below maxPlayers), released only by its owner.
+        // seats/{slot}: uid. Claimed once (below maxPlayers, even mid-game), released only by its owner.
         "seats": {
           "$slot": {
-            ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid && root.child('rooms').child($code).child('status').val() === 'lobby') || (data.val() === auth.uid && !newData.exists()))",
+            ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists()))",
             ".validate": "newData.isString() && $slot.matches(/^[0-5]$/) && newData.parent().parent().child('players').child(newData.val()).child('slot').val() + '' === $slot"
           }
         },
@@ -46,6 +51,8 @@
             "pen": { ".validate": "newData.isString() && newData.val().matches(/^(ballpoint|pencil|marker|fountain|gel)$/)" },
             "color": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)" },
             "ready": { ".validate": "newData.isBoolean()" },
+            // Joined mid-game: plays from this match/round on.
+            "joinAt": { ".validate": "newData.child('match').isNumber() && newData.child('round').isNumber() && newData.child('round').val() >= 1" },
             "$other": { ".validate": false }
           }
         },

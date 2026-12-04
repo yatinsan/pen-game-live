@@ -35,5 +35,7 @@ If ports 9099/9000 are taken, run the emulators on other ports and set `VITE_EMU
 - Every screen simulates that move; when the pens settle, the shooter sends the **result** (final pen positions + who fell) and the others snap to it, so screens can't drift apart.
 - `control/{match, round}` keeps every screen on the same round; anyone can press *Next round* / *Rematch*; the host can go *Back to room* so new players can join.
 - If someone leaves mid-match their pen is out and the rest play on.
+- You can join a room mid-game: you get a seat right away (`joinAt`) and wait, picking a pen, until the next round starts. `control` carries the scores and last winner so you catch up.
+- When everyone in the room (2+) is ready, a 5-second countdown starts the match; the host picks how many round wins take it (`winsNeeded`).
 
 Code: `src/net/online.ts` (rooms + sync), `src/net/lobby.ts` (room list), `src/net/firebase.ts` (init), `database.rules.json` (security).

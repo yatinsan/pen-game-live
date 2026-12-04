@@ -25,7 +25,7 @@ export interface CarSpec {
 
 /** How to fit a downloaded .glb car into the game. */
 export interface ModelDef {
-  /** file under public/ */
+  /** file under public/, prefixed with the base path (the game is served from a sub-path on GitHub Pages) */
   url: string
   /** which way the model's nose points, after the file's own transforms */
   forward: '+x' | '-x' | '+z' | '-z'
@@ -91,7 +91,7 @@ export const CAR_SPECS: Record<CarType, CarSpec> = {
     boost: 6,
     size: [0.46, 0.36, 1.1],
     wheel: 0.085,
-    model: { url: '/models/civic-2015.glb', forward: '+z', tires: /tire/i, paint: /CarPaint_Max/i },
+    model: { url: `${import.meta.env.BASE_URL}models/civic-2015.glb`, forward: '+z', tires: /tire/i, paint: /CarPaint_Max/i },
   },
   fk8: {
     name: 'Type R FK8',
@@ -105,7 +105,7 @@ export const CAR_SPECS: Record<CarType, CarSpec> = {
     boost: 6.2,
     size: [0.46, 0.36, 1.1],
     wheel: 0.084,
-    model: { url: '/models/civic-fk8.glb', forward: '+z', tires: /FK8\.Tire/i, paint: /FK8\.Paint$/i },
+    model: { url: `${import.meta.env.BASE_URL}models/civic-fk8.glb`, forward: '+z', tires: /FK8\.Tire/i, paint: /FK8\.Paint$/i },
   },
   future: {
     name: 'Future',
@@ -119,7 +119,7 @@ export const CAR_SPECS: Record<CarType, CarSpec> = {
     boost: 6.8,
     size: [0.58, 0.35, 1.1],
     wheel: 0.12,
-    model: { url: '/models/future.glb', forward: '-x', tires: /Cube\.?044|Speed_car\.?000/, drop: /Plane\.?004/, paint: /Car_lack/ },
+    model: { url: `${import.meta.env.BASE_URL}models/future.glb`, forward: '-x', tires: /Cube\.?044|Speed_car\.?000/, drop: /Plane\.?004/, paint: /Car_lack/ },
   },
 }
 

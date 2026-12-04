@@ -1,5 +1,6 @@
 import type { RapierRigidBody } from '@react-three/rapier'
 import { MAX_IMPULSE, MIN_IMPULSE } from './constants'
+import { PEN_SPECS } from './pens'
 import { useGame, type PlayerId, type Vec3 } from './store'
 
 /** Live physics bodies of both pens, registered by <Pen>. */
@@ -19,7 +20,9 @@ export const netHooks: { onLocalMove?: (move: Move) => void } = {}
 export function applyMove({ by, origin, dir, power }: Move) {
   const body = penBodies[by]
   if (!body) return
-  const mag = MIN_IMPULSE + power * (MAX_IMPULSE - MIN_IMPULSE)
+  // Scale by sqrt(mass): heavy pens still move, but slower; light pens zip.
+  const mass = PEN_SPECS[useGame.getState().pens[by].type].mass
+  const mag = (MIN_IMPULSE + power * (MAX_IMPULSE - MIN_IMPULSE)) * Math.sqrt(mass)
   const c = body.translation()
   // Apply at the grab point (at the pen's centre height) so off-centre hits spin the pen.
   body.applyImpulseAtPoint(

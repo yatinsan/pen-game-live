@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { Physics } from '@react-three/rapier'
-import { PLAYERS, SPAWNS } from '../game/constants'
+import { SPAWNS } from '../game/constants'
 import { useGame } from '../game/store'
 import { AimArrow } from './AimArrow'
 import { Desk } from './Desk'
@@ -13,6 +13,7 @@ export function GameScene() {
   const round = useGame((s) => s.round)
   const matchId = useGame((s) => s.matchId)
   const dragging = useGame((s) => s.dragging)
+  const pens = useGame((s) => s.pens)
 
   return (
     <Canvas shadows camera={{ position: [0, 8, 8.5], fov: 45 }} style={{ touchAction: 'none' }}>
@@ -37,9 +38,9 @@ export function GameScene() {
           {/* key remounts both pens at their spawn points every round */}
           {([0, 1] as const).map((p) => (
             <Pen
-              key={`${p}-${matchId}-${round}`}
+              key={`${p}-${matchId}-${round}-${pens[p].type}`}
               player={p}
-              color={PLAYERS[p].color}
+              choice={pens[p]}
               position={SPAWNS[p].position}
               rotationY={SPAWNS[p].rotationY}
             />

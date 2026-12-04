@@ -1,21 +1,36 @@
-import { PLAYERS, ROUNDS_TO_WIN } from '../game/constants'
-import { controls, useGame } from '../game/store'
-import { onlineAvailable } from '../net/firebase'
-import { leaveRoom, requestNextRound, requestRematch, useOnline } from '../net/online'
+import { ROUNDS_TO_WIN } from '../game/constants'
+import { PEN_SPECS } from '../game/pens'
+import { controls, useGame, type PlayerId } from '../game/store'
+import { leaveRoom, requestNextRound, requestRematch } from '../net/online'
 
-function Pips({ n, color }: { n: number; color: string }) {
+const SEGMENTS = 16
+
+function PlayerPanel({ p }: { p: PlayerId }) {
+  const { names, pens, scores, turn, mode, kind, mySlot } = useGame()
+  const active = turn === p && mode === 'playing'
+  const color = pens[p].color
   return (
-    <span className="pips">
-      {Array.from({ length: ROUNDS_TO_WIN }, (_, i) => (
-        <i key={i} style={{ background: i < n ? color : 'transparent', borderColor: color }} />
-      ))}
-    </span>
+    <div className={`pp ${p === 0 ? 'left' : 'right'} ${active ? 'active' : ''}`} style={{ ['--pc' as string]: color }}>
+      <div className="pp-top">
+        <span className="pp-name">
+          {names[p]}
+          {kind === 'online' && p === mySlot ? ' (YOU)' : ''}
+        </span>
+      </div>
+      <div className="pp-pen">{PEN_SPECS[pens[p].type].name}</div>
+      <div className="pp-wins">
+        {Array.from({ length: ROUNDS_TO_WIN }, (_, i) => (
+          <i key={i} className={i < scores[p] ? 'won' : ''} />
+        ))}
+      </div>
+      {active && <div className="pp-turn">▶ TURN</div>}
+    </div>
   )
 }
 
 export function Hud() {
   const g = useGame()
-  const { mode, kind, names, mySlot, turn, phase, scores, round, aim, dragging, message, roundWinner, notice } = g
+  const { mode, kind, names, mySlot, turn, phase, scores, round, aim, dragging, message, roundWinner, notice, pens } = g
   if (mode === 'menu' || mode === 'lobby') return null
 
   const online = kind === 'online'
@@ -30,101 +45,72 @@ export function Hud() {
   const rematch = () => (online ? requestRematch() : g.startMatch({ kind, names, mySlot }))
 
   let banner: string
-  if (phase === 'sim') banner = '…'
-  else if (kind === 'cpu' && turn === 1) banner = 'CPU is aiming…'
-  else if (remoteAiming) banner = `Waiting for ${names[turn]} to shoot…`
-  else banner = `${online ? 'Your' : names[turn] + "'s"} turn — drag back from your pen & release`
+  if (phase === 'sim') banner = '...'
+  else if (kind === 'cpu' && turn === 1) banner = 'CPU IS AIMING'
+  else if (remoteAiming) banner = `${names[turn]} IS AIMING`
+  else banner = 'YOUR TURN! DRAG BACK & RELEASE'
+
+  const lit = aim ? Math.round(aim.power * SEGMENTS) : 0
 
   return (
     <div className="hud">
-      <div className="scorebar">
-        {([0, 1] as const).map((p) => (
-          <div key={p} className={`score ${turn === p && mode === 'playing' ? 'active' : ''}`}>
-            <span className="dot" style={{ background: PLAYERS[p].color }} />
-            <b>
-              {names[p]}
-              {online && p === mySlot ? ' (you)' : ''}
-            </b>
-            <Pips n={scores[p]} color={PLAYERS[p].color} />
-          </div>
-        ))}
+      <PlayerPanel p={0} />
+      <div className="round-badge">
+        <div className="round-no">ROUND {round}</div>
+        <div className="vs">VS</div>
       </div>
-      <div className="round">Round {round}</div>
+      <PlayerPanel p={1} />
 
       {notice && <div className="notice">{notice}</div>}
 
       {mode === 'playing' && (
-        <div className="banner" style={{ color: PLAYERS[turn].color }}>
+        <div className="banner" style={{ color: pens[turn].color }}>
           {banner}
         </div>
       )}
 
       {aim && (dragging || remoteAiming) && (
         <div className="power">
-          <div className="power-fill" style={{ width: `${Math.round(aim.power * 100)}%` }} />
-          <span>Power {Math.round(aim.power * 100)}%</span>
+          <span className="power-label">POWER</span>
+          <span className="segs">
+            {Array.from({ length: SEGMENTS }, (_, i) => (
+              <i key={i} className={i < lit ? `on s${Math.floor((i / SEGMENTS) * 3)}` : ''} />
+            ))}
+          </span>
         </div>
       )}
 
       {(mode === 'roundOver' || mode === 'matchOver') && roundWinner !== null && (
         <div className="overlay">
-          <div className="card">
-            <h2 style={{ color: PLAYERS[roundWinner].color }}>
-              {mode === 'matchOver' ? `${names[roundWinner]} wins the match!` : `${names[roundWinner]} wins round ${round}`}
+          <div className="card result">
+            <div className="pixel ko">{mode === 'matchOver' ? 'GAME!' : 'K.O.!'}</div>
+            <h2 className="pixel" style={{ color: pens[roundWinner].color }}>
+              {mode === 'matchOver' ? `${names[roundWinner]} WINS!` : `${names[roundWinner]} TAKES ROUND ${round}`}
             </h2>
             <p>{message}</p>
-            <p className="big">
-              {scores[0]} – {scores[1]}
+            <p className="big pixel">
+              {scores[0]} - {scores[1]}
             </p>
             {mode === 'roundOver' ? (
-              <button onClick={next}>Next round</button>
+              <button onClick={next}>NEXT ROUND</button>
             ) : (
               <div className="row">
-                <button onClick={rematch}>Rematch</button>
+                <button onClick={rematch}>REMATCH</button>
                 <button className="ghost" onClick={quit}>
-                  {online ? 'Leave room' : 'Menu'}
+                  {online ? 'PLAYERS' : 'MENU'}
                 </button>
               </div>
             )}
-            {online && <p className="muted">Either player can continue.</p>}
+            {online && <p className="muted small">Either player can continue.</p>}
           </div>
         </div>
       )}
 
       {mode === 'playing' && (
         <button className="menu-btn ghost" onClick={quit}>
-          {online ? 'Leave' : 'Menu'}
+          {online ? 'QUIT' : 'MENU'}
         </button>
       )}
-    </div>
-  )
-}
-
-export function Menu() {
-  const mode = useGame((s) => s.mode)
-  const { startMatch, toLobby } = useGame.getState()
-  const error = useOnline((s) => s.error)
-  if (mode !== 'menu') return null
-  return (
-    <div className="overlay">
-      <div className="card menu">
-        <h1>
-          Pen <span>Fight</span>
-        </h1>
-        <p>Take turns flicking your pen. Knock the other pen off the desk — but don't fall off yourself!</p>
-        <p className="muted">
-          Drag back from your pen like a slingshot. Grab near an end to spin it. First to {ROUNDS_TO_WIN} rounds wins.
-          Drag empty space to rotate the camera.
-        </p>
-        {error && <p className="error">{error}</p>}
-        <div className="row">
-          <button onClick={() => startMatch({ kind: 'cpu', names: ['You', 'CPU'] })}>Play vs CPU</button>
-          <button onClick={() => startMatch({ kind: 'local', names: ['Blue', 'Red'] })}>2 Players (same screen)</button>
-        </div>
-        <button className="wide" onClick={toLobby} disabled={!onlineAvailable}>
-          {onlineAvailable ? 'Play online with a friend' : 'Online play is not configured'}
-        </button>
-      </div>
     </div>
   )
 }

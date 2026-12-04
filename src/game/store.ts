@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { ROUNDS_TO_WIN } from './constants'
+import type { PenChoice } from './pens'
 
 export type Mode = 'menu' | 'lobby' | 'playing' | 'roundOver' | 'matchOver'
 export type Phase = 'aim' | 'sim'
@@ -18,12 +19,15 @@ export interface MatchOptions {
   names: [string, string]
   /** Online only: which pen this browser controls. */
   mySlot?: PlayerId
+  pens?: [PenChoice, PenChoice]
 }
 
 interface GameState {
   mode: Mode
   kind: MatchKind
   names: [string, string]
+  /** Pen type + colour for each player (shown live during selection, too). */
+  pens: [PenChoice, PenChoice]
   mySlot: PlayerId
   matchId: number
   round: number
@@ -46,6 +50,7 @@ interface GameState {
   toMenu: () => void
   toLobby: () => void
   setNotice: (n: string) => void
+  setPens: (pens: [PenChoice, PenChoice]) => void
 }
 
 /** Can the person at this screen flick pen `p`? */
@@ -56,6 +61,10 @@ export const useGame = create<GameState>((set, get) => ({
   mode: 'menu',
   kind: 'local',
   names: ['Blue', 'Red'],
+  pens: [
+    { type: 'ballpoint', color: '#2f7cf6' },
+    { type: 'ballpoint', color: '#ef4444' },
+  ],
   mySlot: 0,
   matchId: 0,
   round: 1,
@@ -68,11 +77,12 @@ export const useGame = create<GameState>((set, get) => ({
   dragging: false,
   notice: '',
 
-  startMatch: ({ kind, names, mySlot = 0 }) =>
+  startMatch: ({ kind, names, mySlot = 0, pens }) =>
     set((s) => ({
       mode: 'playing',
       kind,
       names,
+      pens: pens ?? s.pens,
       mySlot,
       matchId: s.matchId + 1,
       round: 1,
@@ -139,4 +149,5 @@ export const useGame = create<GameState>((set, get) => ({
   toMenu: () => set({ mode: 'menu', aim: null, dragging: false, notice: '' }),
   toLobby: () => set({ mode: 'lobby', aim: null, dragging: false, notice: '' }),
   setNotice: (notice) => set({ notice }),
+  setPens: (pens) => set({ pens }),
 }))

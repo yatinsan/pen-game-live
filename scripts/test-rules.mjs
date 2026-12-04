@@ -1,7 +1,7 @@
 // Checks database.rules.json against the running emulator: `npm run emulators`, then `npm run test:rules`.
 import { initializeApp, deleteApp } from 'firebase/app'
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth'
-import { connectDatabaseEmulator, getDatabase, ref, set, update, remove } from 'firebase/database'
+import { connectDatabaseEmulator, get, getDatabase, ref, set, update, remove } from 'firebase/database'
 
 const config = { apiKey: 'demo-key', projectId: 'demo-penfight', databaseURL: 'https://demo-penfight-default-rtdb.firebaseio.com' }
 const apps = []
@@ -46,6 +46,31 @@ await expect('intruder cannot write moves', false, set(room(intruder, '/matches/
 await expect('intruder cannot change control', false, set(room(intruder, '/control/round'), 2))
 await expect('guest cannot delete room', false, remove(room(guest)))
 await expect('host deletes room', true, remove(room(host)))
+
+// ---- presence & invites ----
+await expect('write own presence', true, set(ref(guest.db, `presence/${guest.uid}`), { name: 'G', state: 'idle' }))
+await expect("cannot write someone else's presence", false, set(ref(intruder.db, `presence/${guest.uid}`), { name: 'X', state: 'idle' }))
+await expect('others can see who is online', true, get(ref(intruder.db, 'presence')))
+const room2 = 'U' + Math.random().toString(36).slice(2, 6).toUpperCase()
+await set(ref(host.db, `rooms/${room2}`), { hostId: host.uid, status: 'lobby', players: { [host.uid]: { name: 'H', slot: 0, connected: true } } })
+await expect('host invites guest to own room', true, set(ref(host.db, `invites/${guest.uid}/${host.uid}`), { name: 'H', room: room2 }))
+await expect("cannot invite to someone else's room", false, set(ref(intruder.db, `invites/${guest.uid}/${intruder.uid}`), { name: 'I', room: room2 }))
+await expect("cannot forge an invite from someone else", false, set(ref(intruder.db, `invites/${guest.uid}/${host.uid}`), { name: 'H', room: room2 }))
+await expect('receiver reads own invites', true, get(ref(guest.db, `invites/${guest.uid}`)))
+await expect("others cannot read someone's invites", false, get(ref(intruder.db, `invites/${guest.uid}`)))
+await expect('receiver declines', true, update(ref(guest.db, `invites/${guest.uid}/${host.uid}`), { status: 'declined' }))
+await expect('sender cannot mark own invite declined', false, update(ref(host.db, `invites/${guest.uid}/${host.uid}`), { status: 'declined' }))
+await expect('sender removes invite', true, remove(ref(host.db, `invites/${guest.uid}/${host.uid}`)))
+await remove(ref(host.db, `rooms/${room2}`))
+await remove(ref(guest.db, `presence/${guest.uid}`))
+
+// ---- pen choice ----
+const room3 = 'V' + Math.random().toString(36).slice(2, 6).toUpperCase()
+await set(ref(host.db, `rooms/${room3}`), { hostId: host.uid, status: 'lobby', players: { [host.uid]: { name: 'H', slot: 0, connected: true, pen: 'marker', color: '#2f7cf6', ready: false } } })
+await expect('pick a pen + colour', true, update(ref(host.db, `rooms/${room3}/players/${host.uid}`), { pen: 'pencil', color: '#ef4444', ready: true }))
+await expect('unknown pen type rejected', false, update(ref(host.db, `rooms/${room3}/players/${host.uid}`), { pen: 'rocket' }))
+await expect('bad colour rejected', false, update(ref(host.db, `rooms/${room3}/players/${host.uid}`), { color: 'red' }))
+await remove(ref(host.db, `rooms/${room3}`))
 
 await Promise.all(apps.map(deleteApp))
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll rules checks passed')

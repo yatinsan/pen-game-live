@@ -27,6 +27,7 @@ import {
   type DatabaseReference,
 } from 'firebase/database'
 import { applyMove, netHooks, type Move, type PenPose } from '../game/flick'
+import { PEN_COLORS, isPenType, type PenChoice } from '../game/pens'
 import { useGame, type PlayerId } from '../game/store'
 import { db, ensureSignedIn } from './firebase'
 
@@ -34,6 +35,9 @@ export interface RoomPlayer {
   name: string
   slot: PlayerId
   connected: boolean
+  pen?: string
+  color?: string
+  ready?: boolean
 }
 
 export interface TurnResult {
@@ -86,6 +90,21 @@ function namesBySlot(): [string, string] {
   return names
 }
 
+function pensBySlot(): [PenChoice, PenChoice] {
+  const pens: [PenChoice, PenChoice] = [...useGame.getState().pens]
+  for (const p of Object.values(useOnline.getState().players)) {
+    pens[p.slot] = {
+      type: isPenType(p.pen) ? p.pen : 'ballpoint',
+      color: p.color && PEN_COLORS.includes(p.color) ? p.color : PEN_COLORS[p.slot],
+    }
+  }
+  return pens
+}
+
+/** Name of the other player, remembered so we can say who left. */
+let opponentName = ''
+let hadOpponent = false
+
 async function withBusy<T>(fn: () => Promise<T>): Promise<T | undefined> {
   useOnline.setState({ busy: true, error: '' })
   try {
@@ -100,7 +119,7 @@ async function withBusy<T>(fn: () => Promise<T>): Promise<T | undefined> {
 
 // ---------------- lobby ----------------
 
-export function createRoom(name: string) {
+export function createRoom(name: string, choice: PenChoice) {
   return withBusy(async () => {
     const uid = await ensureSignedIn()
     for (let i = 0; i < 6; i++) {
@@ -110,7 +129,7 @@ export function createRoom(name: string) {
         hostId: uid,
         createdAt: serverTimestamp(),
         status: 'lobby',
-        players: { [uid]: { name, slot: 0, connected: true } },
+        players: { [uid]: { name, slot: 0, connected: true, pen: choice.type, color: choice.color, ready: false } },
       })
       enterRoom(code, uid)
       return code
@@ -119,7 +138,7 @@ export function createRoom(name: string) {
   })
 }
 
-export function joinRoom(rawCode: string, name: string) {
+export function joinRoom(rawCode: string, name: string, choice: PenChoice) {
   return withBusy(async () => {
     const code = rawCode.trim().toUpperCase()
     const uid = await ensureSignedIn()
@@ -138,7 +157,7 @@ export function joinRoom(rawCode: string, name: string) {
       try {
         await update(roomRef(code), {
           guestId: uid,
-          [`players/${uid}`]: { name, slot: 1, connected: true },
+          [`players/${uid}`]: { name, slot: 1, connected: true, pen: choice.type, color: choice.color, ready: false },
         })
       } catch {
         throw new Error('That room is full.')
@@ -152,8 +171,6 @@ export function joinRoom(rawCode: string, name: string) {
 function enterRoom(code: string, uid: string) {
   leaveListeners()
   useOnline.setState({ code, uid, error: '' })
-  history.replaceState(null, '', `?room=${code}`)
-
   const conn = roomRef(code, `players/${uid}/connected`)
   onDisconnect(conn).set(false)
   set(conn, true)
@@ -163,21 +180,27 @@ function enterRoom(code: string, uid: string) {
   unsubs.push(
     onValue(roomRef(code, 'players'), (s) => {
       useOnline.setState({ players: s.val() ?? {} })
+      // Show both players' picks on the desk while choosing.
+      if (useOnline.getState().status === 'lobby') useGame.getState().setPens(pensBySlot())
       checkOpponent()
+      autoStart()
     }),
     onValue(roomRef(code, 'hostId'), (s) => {
       if (!s.exists()) {
         // Host closed the room
+        const who = opponentName
         leaveRoom()
         useGame.getState().toMenu()
-        useOnline.setState({ error: 'The host closed the room.' })
+        useOnline.setState({ error: who ? `${who} left the game.` : 'The game was closed.' })
         return
       }
       useOnline.setState({ hostId: s.val() })
+      autoStart()
     }),
     onValue(roomRef(code, 'status'), (s) => {
       useOnline.setState({ status: s.val() })
       syncControl()
+      autoStart()
     }),
     onValue(roomRef(code, 'control'), (s) => {
       control = s.val()
@@ -192,12 +215,39 @@ function enterRoom(code: string, uid: string) {
   useGame.getState().toLobby()
 }
 
+/** The host starts the match by itself once both players have picked a pen and pressed READY. */
+function autoStart() {
+  const { uid, hostId, status, players, busy } = useOnline.getState()
+  const list = Object.values(players)
+  if (
+    uid &&
+    uid === hostId &&
+    status === 'lobby' &&
+    !busy &&
+    list.length === 2 &&
+    list.every((p) => p.connected && p.ready)
+  ) {
+    startOnlineMatch()
+  }
+}
+
 function checkOpponent() {
   const { uid, players, status } = useOnline.getState()
   const opp = Object.entries(players).find(([id]) => id !== uid)?.[1]
+  if (opp) {
+    opponentName = opp.name
+    hadOpponent = true
+  } else if (hadOpponent) {
+    // They left (during pen select or mid-match): back to the player list.
+    const who = opponentName
+    leaveRoom()
+    useGame.getState().toMenu()
+    useOnline.setState({ error: `${who} left the game.` })
+    return
+  }
   const g = useGame.getState()
   if (status !== 'playing' || g.kind !== 'online') return
-  const notice = !opp ? 'Your opponent left the room.' : !opp.connected ? `${opp.name} disconnected — waiting…` : ''
+  const notice = opp && !opp.connected ? `${opp.name} disconnected — waiting…` : ''
   if (g.notice !== notice) g.setNotice(notice)
 }
 
@@ -211,7 +261,7 @@ function syncControl() {
   if (control.match !== activeMatch) {
     activeMatch = control.match
     attachMatch(control.match)
-    g.startMatch({ kind: 'online', names: namesBySlot(), mySlot: slot })
+    g.startMatch({ kind: 'online', names: namesBySlot(), mySlot: slot, pens: pensBySlot() })
     return
   }
   if (g.kind === 'online' && g.mode === 'roundOver' && control.round > g.round) g.nextRound()
@@ -272,6 +322,19 @@ export function currentResult(): TurnResult | undefined {
 
 // ---------------- actions from the UI ----------------
 
+/** Pen select: change my pen/colour (un-readies me so the other player sees the change). */
+export function setMyChoice(choice: PenChoice) {
+  const { code, uid } = useOnline.getState()
+  if (!code || !uid) return
+  update(roomRef(code, `players/${uid}`), { pen: choice.type, color: choice.color, ready: false })
+}
+
+export function setReady(ready: boolean) {
+  const { code, uid } = useOnline.getState()
+  if (!code || !uid) return
+  update(roomRef(code, `players/${uid}`), { ready })
+}
+
 export function startOnlineMatch() {
   const { code } = useOnline.getState()
   if (!code) return
@@ -294,6 +357,8 @@ export function requestRematch() {
 }
 
 function leaveListeners() {
+  opponentName = ''
+  hadOpponent = false
   unsubs.forEach((u) => u())
   matchUnsubs.forEach((u) => u())
   unsubs = []
@@ -310,7 +375,6 @@ export async function leaveRoom() {
   const { code, uid, hostId } = useOnline.getState()
   leaveListeners()
   useOnline.setState({ code: null, hostId: null, status: null, players: {} })
-  history.replaceState(null, '', location.pathname)
   if (!code || !uid) return
   const conn = roomRef(code, `players/${uid}/connected`)
   onDisconnect(conn).cancel()

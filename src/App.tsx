@@ -1,17 +1,15 @@
-import { CpuPlayer } from './game/CpuPlayer'
 import { GameScene } from './scene/GameScene'
-import { Hud, Menu } from './ui/Hud'
-import { OnlineLobby, useInviteLink } from './ui/OnlineLobby'
+import { Home } from './ui/Home'
+import { Hud } from './ui/Hud'
+import { PenSelect } from './ui/PenSelect'
 
 export default function App() {
-  useInviteLink()
   return (
     <div className="app">
       <GameScene />
-      <CpuPlayer />
       <Hud />
-      <Menu />
-      <OnlineLobby />
+      <Home />
+      <PenSelect />
     </div>
   )
 }

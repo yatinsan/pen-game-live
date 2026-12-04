@@ -1,5 +1,33 @@
 {
   "rules": {
+    // Who's online. Everyone signed in can see the list; you only edit your own entry.
+    "presence": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['name', 'state'])",
+        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+        "state": { ".validate": "newData.val() === 'idle' || newData.val() === 'playing'" },
+        "since": { ".validate": "newData.isNumber()" },
+        "$other": { ".validate": false }
+      }
+    },
+    // invites/{to}/{from}: only the sender writes it (for a room they host); only the receiver
+    // reads their inbox, and may decline or delete an invite they received.
+    "invites": {
+      "$to": {
+        ".read": "auth != null && auth.uid === $to",
+        "$from": {
+          ".read": "auth != null && auth.uid === $from",
+          ".write": "auth != null && (auth.uid === $from || (auth.uid === $to && data.exists()))",
+          ".validate": "newData.hasChildren(['name', 'room']) && newData.child('room').isString() && root.child('rooms').child(newData.child('room').val()).child('hostId').val() === $from",
+          "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+          "room": { ".validate": "newData.isString()" },
+          "status": { ".validate": "newData.val() === 'declined' && auth.uid === $to" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
     "rooms": {
       "$code": {
         ".read": "auth != null",
@@ -22,6 +50,9 @@
             "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
             "slot": { ".validate": "(newData.val() === 0 || newData.val() === 1) && (!data.exists() || data.val() === newData.val())" },
             "connected": { ".validate": "newData.isBoolean()" },
+            "pen": { ".validate": "newData.isString() && newData.val().matches(/^(ballpoint|pencil|marker|fountain|gel)$/)" },
+            "color": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)" },
+            "ready": { ".validate": "newData.isBoolean()" },
             "$other": { ".validate": false }
           }
         },

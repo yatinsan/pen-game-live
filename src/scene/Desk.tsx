@@ -70,12 +70,6 @@ export function Desk() {
         ))}
       </RigidBody>
 
-      {/* ---- notebook page (visual only) ---- */}
-      <mesh key={tex ? 'paper-tex' : 'paper'} position={[0, 0.003, 0]} rotation={[-Math.PI / 2, 0, 0.035]} receiveShadow>
-        <planeGeometry args={[6.4, 4.4]} />
-        <meshStandardMaterial map={tex?.paper ?? null} color={tex ? '#ffffff' : '#fbf8ee'} roughness={0.95} />
-      </mesh>
-
       <Classroom tex={tex} />
     </>
   )

@@ -1,5 +1,5 @@
 /**
- * Classroom textures drawn with canvas: notebook paper, chalkboard, desk wood, floor tiles.
+ * Classroom textures drawn with canvas: chalkboard, desk wood (with its doodles), floor tiles.
  * Seeded randomness so every player sees the same doodles.
  */
 import { useEffect, useState } from 'react'
@@ -60,99 +60,6 @@ function heart(g: CanvasRenderingContext2D, cx: number, cy: number, s: number) {
 }
 
 // ---------------------------------------------------------------------------
-
-export function drawNotebookPaper() {
-  const W = 1600
-  const H = 1100
-  const [c, g] = canvas(W, H)
-  const r = rng(7)
-
-  g.fillStyle = '#fbf8ee'
-  g.fillRect(0, 0, W, H)
-  // faint paper fibres
-  for (let i = 0; i < 2500; i++) {
-    g.fillStyle = `rgba(120,100,60,${r() * 0.04})`
-    g.fillRect(r() * W, r() * H, 1 + r() * 2, 1)
-  }
-
-  // ruled lines + header line
-  g.strokeStyle = '#9cc0e6'
-  g.lineWidth = 2
-  for (let y = 130; y < H; y += 48) {
-    g.beginPath()
-    g.moveTo(0, y)
-    g.lineTo(W, y)
-    g.stroke()
-  }
-  // red margin
-  g.strokeStyle = '#e48b8b'
-  g.lineWidth = 3
-  g.beginPath()
-  g.moveTo(170, 0)
-  g.lineTo(170, H)
-  g.stroke()
-  // punched holes
-  g.fillStyle = '#b9a98a'
-  for (const y of [H * 0.18, H * 0.5, H * 0.82]) {
-    g.beginPath()
-    g.arc(70, y, 26, 0, Math.PI * 2)
-    g.fill()
-  }
-
-  // pencil + blue-ink doodles
-  g.lineCap = 'round'
-  g.lineJoin = 'round'
-  g.font = '54px "Patrick Hand"'
-  g.fillStyle = '#2b3a67'
-  g.fillText('Name: ____________', 220, 100)
-  g.fillText('Class 5-B', W - 300, 100)
-
-  g.strokeStyle = 'rgba(70,70,75,0.55)'
-  g.lineWidth = 3
-  star(g, 300, 260, 36, r)
-  star(g, 1380, 900, 30, r)
-  heart(g, 1430, 250, 34)
-  // tic-tac-toe
-  g.lineWidth = 3
-  const tx = 1250
-  const ty = 560
-  scribble(g, [[tx + 40, ty - 10], [tx + 40, ty + 140]], r)
-  scribble(g, [[tx + 90, ty - 10], [tx + 90, ty + 140]], r)
-  scribble(g, [[tx - 10, ty + 40], [tx + 140, ty + 40]], r)
-  scribble(g, [[tx - 10, ty + 90], [tx + 140, ty + 90]], r)
-  g.strokeStyle = 'rgba(43,58,103,0.7)'
-  scribble(g, [[tx + 5, ty + 5], [tx + 30, ty + 30]], r)
-  scribble(g, [[tx + 30, ty + 5], [tx + 5, ty + 30]], r)
-  g.beginPath()
-  g.arc(tx + 65, ty + 65, 15, 0, Math.PI * 2)
-  g.stroke()
-  scribble(g, [[tx + 105, ty + 105], [tx + 130, ty + 130]], r)
-  scribble(g, [[tx + 130, ty + 105], [tx + 105, ty + 130]], r)
-  // spiral
-  g.strokeStyle = 'rgba(70,70,75,0.5)'
-  g.beginPath()
-  for (let a = 0; a < Math.PI * 8; a += 0.2) g.lineTo(320 + Math.cos(a) * a * 3.2, 880 + Math.sin(a) * a * 3.2)
-  g.stroke()
-  // smiley
-  g.beginPath()
-  g.arc(760, 960, 34, 0, Math.PI * 2)
-  g.stroke()
-  g.beginPath()
-  g.arc(760, 966, 18, 0.2, Math.PI - 0.2)
-  g.stroke()
-  g.fillStyle = 'rgba(70,70,75,0.6)'
-  g.fillRect(746, 948, 5, 7)
-  g.fillRect(770, 948, 5, 7)
-  // homework scribbles
-  g.font = '44px "Patrick Hand"'
-  g.fillStyle = 'rgba(43,58,103,0.55)'
-  g.fillText('7 x 8 = 56', 230, 470)
-  g.fillText('12 + 19 = 31', 230, 566)
-  g.fillStyle = 'rgba(70,70,75,0.45)'
-  g.fillText('don’t fall off!!', 560, 270)
-
-  return c
-}
 
 export function drawChalkboard() {
   const W = 1600
@@ -221,19 +128,167 @@ export function drawDeskWood() {
   // varnish shine
   g.fillStyle = 'rgba(255,240,210,0.06)'
   g.fillRect(0, 0, W, H * 0.4)
-  // carved scratches + initials
-  g.strokeStyle = 'rgba(70,35,12,0.55)'
-  g.lineWidth = 3
   g.lineCap = 'round'
+  g.lineJoin = 'round'
+
+  /** Writing on the desk: a few jittered passes so it looks like pen pressed into wood. */
+  const write = (text: string, x: number, y: number, size: number, color: string, rot = 0, font = 'Patrick Hand') => {
+    g.save()
+    g.translate(x, y)
+    g.rotate(rot)
+    g.font = `${size}px "${font}"`
+    g.fillStyle = color
+    for (let i = 0; i < 3; i++) g.fillText(text, (r() - 0.5) * 1.5, (r() - 0.5) * 1.5)
+    g.restore()
+  }
+  const pen = (color: string, width: number) => {
+    g.strokeStyle = color
+    g.lineWidth = width
+  }
+  const blue = 'rgba(35,58,140,0.8)'
+  const red = 'rgba(200,35,60,0.78)'
+  const pencil = 'rgba(55,50,50,0.55)'
+  const carved = 'rgba(70,35,12,0.55)'
+
+  // ---- the names ----
+  // hamdan + muhsin: blue ballpoint, boxed in a wobbly frame with stars
+  write('hamdan + muhsin', 250, 330, 84, blue, -0.07)
+  pen(blue, 4)
+  scribble(g, [[240, 250], [810, 205], [835, 345], [255, 385], [240, 250]], r, 6)
+  star(g, 870, 230, 26, r)
+  star(g, 200, 400, 20, r)
+  write('best friends 4ever', 330, 425, 44, 'rgba(35,58,140,0.6)', -0.07)
+
+  // vishnu + neethu: red ink, inside a big heart with an arrow through it
+  pen(red, 5)
+  g.save()
+  g.translate(1080, 640)
+  g.rotate(0.05)
+  g.beginPath()
+  g.moveTo(0, 175)
+  g.bezierCurveTo(-420, 20, -250, -190, 0, -70)
+  g.bezierCurveTo(250, -190, 420, 20, 0, 175)
+  g.stroke()
+  // arrow through the heart
+  scribble(g, [[-380, 110], [380, -120]], r, 2)
+  scribble(g, [[380, -120], [340, -125]], r, 1)
+  scribble(g, [[380, -120], [362, -85]], r, 1)
+  scribble(g, [[-380, 110], [-405, 90]], r, 1)
+  scribble(g, [[-380, 110], [-400, 130]], r, 1)
+  g.restore()
+  write('vishnu + neethu', 885, 660, 74, red, 0.05)
+
+  // ---- doodles ----
+  // carved heart + initials (old, top right)
+  pen(carved, 3)
   heart(g, 1430, 150, 40)
-  g.font = '40px "Patrick Hand"'
-  g.fillStyle = 'rgba(70,35,12,0.5)'
-  g.fillText('A + K', 1390, 160)
+  write('A + K', 1390, 160, 40, 'rgba(70,35,12,0.5)')
+  // tally marks, bottom left
   for (let i = 0; i < 5; i++) scribble(g, [[90 + i * 16, 820], [92 + i * 16, 880]], r, 2)
   scribble(g, [[80, 870], [170, 830]], r, 2)
-  g.fillText('PEN FIGHT CHAMP', 1150, 890)
-  scribble(g, [[200, 120], [380, 140]], r, 3)
-  scribble(g, [[230, 160], [330, 150]], r, 3)
+  write('PEN FIGHT CHAMP', 1150, 900, 40, 'rgba(70,35,12,0.5)')
+
+  // smiley sun, top left
+  pen(pencil, 4)
+  g.beginPath()
+  g.arc(110, 110, 42, 0, Math.PI * 2)
+  g.stroke()
+  for (let i = 0; i < 10; i++) {
+    const a2 = (i / 10) * Math.PI * 2
+    scribble(g, [[110 + Math.cos(a2) * 56, 110 + Math.sin(a2) * 56], [110 + Math.cos(a2) * 80, 110 + Math.sin(a2) * 80]], r, 2)
+  }
+  g.beginPath()
+  g.arc(110, 116, 22, 0.25, Math.PI - 0.25)
+  g.stroke()
+  g.fillStyle = pencil
+  g.fillRect(96, 96, 7, 9)
+  g.fillRect(117, 96, 7, 9)
+
+  // stick figure holding a pen like a sword, right side
+  pen(blue, 4)
+  const sx = 1380
+  const sy = 360
+  g.beginPath()
+  g.arc(sx, sy, 26, 0, Math.PI * 2)
+  g.stroke()
+  scribble(g, [[sx, sy + 26], [sx, sy + 110]], r, 2)
+  scribble(g, [[sx, sy + 110], [sx - 32, sy + 170]], r, 2)
+  scribble(g, [[sx, sy + 110], [sx + 32, sy + 170]], r, 2)
+  scribble(g, [[sx, sy + 55], [sx - 40, sy + 90]], r, 2)
+  scribble(g, [[sx, sy + 55], [sx + 48, sy + 30]], r, 2)
+  pen(red, 6)
+  scribble(g, [[sx + 48, sy + 30], [sx + 120, sy - 40]], r, 1)
+  write('en garde!', sx - 70, sy - 45, 36, 'rgba(35,58,140,0.65)', -0.05)
+
+  // tic-tac-toe in pencil, bottom middle-left
+  pen(pencil, 3)
+  const tx = 470
+  const ty = 690
+  scribble(g, [[tx + 40, ty - 10], [tx + 40, ty + 140]], r)
+  scribble(g, [[tx + 90, ty - 10], [tx + 90, ty + 140]], r)
+  scribble(g, [[tx - 10, ty + 40], [tx + 140, ty + 40]], r)
+  scribble(g, [[tx - 10, ty + 90], [tx + 140, ty + 90]], r)
+  pen(blue, 3)
+  for (const [cx, cy] of [[15, 15], [115, 115], [65, 15]]) {
+    scribble(g, [[tx + cx - 11, ty + cy - 11], [tx + cx + 11, ty + cy + 11]], r)
+    scribble(g, [[tx + cx + 11, ty + cy - 11], [tx + cx - 11, ty + cy + 11]], r)
+  }
+  pen(red, 3)
+  for (const [cx, cy] of [[65, 65], [15, 115]]) {
+    g.beginPath()
+    g.arc(tx + cx, ty + cy, 13, 0, Math.PI * 2)
+    g.stroke()
+  }
+
+  // cat face, left middle
+  pen(pencil, 4)
+  const kx = 120
+  const ky = 560
+  g.beginPath()
+  g.arc(kx, ky, 44, 0, Math.PI * 2)
+  g.stroke()
+  scribble(g, [[kx - 38, ky - 22], [kx - 30, ky - 70], [kx - 8, ky - 42]], r, 2)
+  scribble(g, [[kx + 38, ky - 22], [kx + 30, ky - 70], [kx + 8, ky - 42]], r, 2)
+  for (const s2 of [-1, 1]) {
+    scribble(g, [[kx + s2 * 14, ky + 8], [kx + s2 * 62, ky]], r, 2)
+    scribble(g, [[kx + s2 * 14, ky + 14], [kx + s2 * 60, ky + 20]], r, 2)
+  }
+  g.fillStyle = pencil
+  g.fillRect(kx - 18, ky - 12, 7, 9)
+  g.fillRect(kx + 11, ky - 12, 7, 9)
+
+  // rocket, top middle
+  pen(blue, 4)
+  const rx = 1060
+  const ry = 120
+  scribble(g, [[rx - 22, ry + 70], [rx - 22, ry], [rx, ry - 45], [rx + 22, ry], [rx + 22, ry + 70], [rx - 22, ry + 70]], r, 2)
+  scribble(g, [[rx - 22, ry + 40], [rx - 45, ry + 80], [rx - 22, ry + 70]], r, 2)
+  scribble(g, [[rx + 22, ry + 40], [rx + 45, ry + 80], [rx + 22, ry + 70]], r, 2)
+  g.beginPath()
+  g.arc(rx, ry + 15, 9, 0, Math.PI * 2)
+  g.stroke()
+  pen(red, 4)
+  scribble(g, [[rx - 12, ry + 78], [rx, ry + 115], [rx + 12, ry + 78]], r, 3)
+
+  // little flowers + spiral + random scratches
+  pen(pencil, 3)
+  for (const [fx, fy] of [[700, 120], [760, 150]]) {
+    for (let i = 0; i < 5; i++) {
+      const a2 = (i / 5) * Math.PI * 2
+      g.beginPath()
+      g.ellipse(fx + Math.cos(a2) * 14, fy + Math.sin(a2) * 14, 10, 6, a2, 0, Math.PI * 2)
+      g.stroke()
+    }
+    scribble(g, [[fx, fy + 18], [fx + 4, fy + 70]], r, 2)
+  }
+  g.beginPath()
+  for (let a2 = 0; a2 < Math.PI * 8; a2 += 0.2) g.lineTo(1500 + Math.cos(a2) * a2 * 3.2, 760 + Math.sin(a2) * a2 * 3.2)
+  g.stroke()
+  write('don’t fall off!!', 560, 560, 46, 'rgba(55,50,50,0.5)', 0.04)
+  write('7 x 8 = 56', 300, 900, 40, 'rgba(35,58,140,0.5)', -0.03)
+  pen(carved, 3)
+  scribble(g, [[300, 170], [470, 185]], r, 3)
+  scribble(g, [[330, 200], [420, 195]], r, 3)
   return c
 }
 
@@ -334,10 +389,10 @@ export function drawCorkboard() {
 }
 
 /** Builds the textures once the handwriting font has loaded (so canvas text uses it). */
-export type ClassroomTextures = Record<'paper' | 'board' | 'wood' | 'floor' | 'window' | 'cork', Texture>
+export type ClassroomTextures = Record<'board' | 'wood' | 'floor' | 'window' | 'cork', Texture>
 
 export function useClassroomTextures() {
-  const [tex, setTex] = useState<Record<'paper' | 'board' | 'wood' | 'floor' | 'window' | 'cork', Texture> | null>(null)
+  const [tex, setTex] = useState<Record<'board' | 'wood' | 'floor' | 'window' | 'cork', Texture> | null>(null)
   useEffect(() => {
     let alive = true
     Promise.all([document.fonts.load('48px "Patrick Hand"'), document.fonts.ready])
@@ -345,7 +400,6 @@ export function useClassroomTextures() {
       .then(() => {
         if (!alive) return
         setTex({
-          paper: toTexture(drawNotebookPaper()),
           board: toTexture(drawChalkboard()),
           wood: toTexture(drawDeskWood()),
           floor: toTexture(drawFloor(), [16, 12]),

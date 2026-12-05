@@ -36,9 +36,9 @@ function guestControls(live: boolean, mine: number, key: number) {
   if (code && ++guestSteps % 2 === 0) {
     const car = mine >= 0 ? cars[mine] : null
     const own = net.sync === 'own' && car ? { cs: carState(car), k: key, l: net.latency, n: Date.now() } : {}
-    sendInput(code, net.me, { th: raw.throttle, st: raw.steer, bc: net.boostCount, ...own })
+    sendInput(code, net.me, { th: raw.throttle, st: raw.steer, bc: net.boostCount, hb: raw.handbrake ? 1 : 0, ...own })
   }
-  return { throttle: raw.throttle, steer: raw.steer, boost: pressed }
+  return { throttle: raw.throttle, steer: raw.steer, boost: pressed, handbrake: raw.handbrake }
 }
 
 /** Host, 'own' mode: which guest owns each car (undefined: I do, or it's a CPU). */
@@ -94,7 +94,7 @@ function Driver() {
           followCar(car, current.cs, current.l)
           current.fresh = false
         }
-        driveCar(car, live && s.alive[i] && current ? { throttle: current.cs[13], steer: current.cs[14], boost: false } : IDLE, world.timestep, now)
+        driveCar(car, live && s.alive[i] && current ? { throttle: current.cs[13], steer: current.cs[14], boost: false, handbrake: current.cs[16] === 1 } : IDLE, world.timestep, now)
         return
       }
       if (!live || !s.alive[i]) {

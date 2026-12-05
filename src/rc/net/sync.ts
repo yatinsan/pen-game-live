@@ -26,6 +26,8 @@ export interface NetInput {
   th: number
   st: number
   bc: number
+  /** handbrake held (1) or not (0); optional so older pages still work */
+  hb?: number
   cs?: CarState
   k?: number
   l?: number
@@ -42,8 +44,8 @@ export interface OwnedCar {
   fresh: boolean
 }
 
-/** Per car: position, rotation, velocity, spin, current throttle/steer, tumbling (0/1). */
-export type CarState = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number]
+/** Per car: position, rotation, velocity, spin, current throttle/steer, tumbling (0/1), handbrake (0/1; missing from older pages). */
+export type CarState = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number?]
 
 export interface Snapshot {
   /** which match/round the cars belong to */
@@ -84,7 +86,7 @@ export function carState(car: CarRuntime): CarState {
   const q = b.rotation()
   const v = b.linvel()
   const a = b.angvel()
-  return [p.x, p.y, p.z, q.x, q.y, q.z, q.w, v.x, v.y, v.z, a.x, a.y, a.z, car.input.throttle, car.input.steer, car.loose ? 1 : 0].map(r3) as CarState
+  return [p.x, p.y, p.z, q.x, q.y, q.z, q.w, v.x, v.y, v.z, a.x, a.y, a.z, car.input.throttle, car.input.steer, car.loose ? 1 : 0, car.input.handbrake ? 1 : 0].map(r3) as CarState
 }
 
 /**
@@ -143,7 +145,7 @@ export function applySnapshot(snap: Snapshot, myCar: number) {
   snap.c.forEach((st, i) => {
     const car = cars[i]
     if (!st || !car) return
-    net.snapInputs[i] = { throttle: st[13], steer: st[14], boost: false }
+    net.snapInputs[i] = { throttle: st[13], steer: st[14], boost: false, handbrake: st[16] === 1 }
     if (i !== myCar) followCar(car, st, ahead)
     else if (net.sync === 'host') followMine(car, st, ahead)
   })
@@ -268,7 +270,7 @@ export function remoteInput(uid: string | undefined): DriveInput {
   if (!r) return { throttle: 0, steer: 0, boost: false }
   const boost = r.bc > r.used
   if (boost) r.used = r.bc
-  return { throttle: clamp(r.th), steer: clamp(r.st), boost }
+  return { throttle: clamp(r.th), steer: clamp(r.st), boost, handbrake: r.hb === 1 }
 }
 
 const clamp = (v: number) => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0)

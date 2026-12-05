@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { cars } from './drive'
 import { startKeyboard } from './input'
+import { LandscapeLock } from './landscape'
 import { leaveRcRoom, useRcNet } from './net/room'
 import { net } from './net/sync'
 import { RcScene } from './RcScene'
@@ -26,6 +27,7 @@ export default function RcSumoApp() {
       <RcScene />
       <RcUi />
       <RcSounds />
+      <LandscapeLock />
     </>
   )
 }

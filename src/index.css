@@ -384,15 +384,34 @@ input:focus { border-bottom-color: var(--ink); }
 .boost-meter .bar { width: 90px; height: 10px; border: 1.5px solid var(--pencil); border-radius: 3px; overflow: hidden; }
 .boost-meter .bar i { display: block; height: 100%; background: var(--pc); }
 .boost-meter b { width: 54px; font: 15px var(--marker); color: var(--pc); }
-.stick {
-  position: absolute; left: 28px; bottom: 90px; width: 130px; height: 130px; border-radius: 50%; pointer-events: auto; touch-action: none;
-  display: grid; place-items: center; background: rgba(253,250,240,.55); border: 3px dashed rgba(74,74,79,.6);
+/* Phone controls: steer on the left, gas / brake (+ drift / boost) on the right. */
+.pad { position: absolute; bottom: 16px; display: grid; gap: 12px; pointer-events: none; }
+.pad-left { left: calc(16px + env(safe-area-inset-left)); grid-template-columns: 88px 88px; }
+.pad-right { right: calc(16px + env(safe-area-inset-right)); grid-template-columns: 84px 92px; align-items: end; }
+.pad-btn {
+  pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  padding: 0; border-radius: 18px; font: 18px var(--marker); color: #fff; opacity: .85;
+  box-shadow: 0 4px 0 rgba(0,0,0,.25); transition: transform .05s;
 }
-.knob { width: 56px; height: 56px; border-radius: 50%; background: var(--ink); opacity: .8; box-shadow: 0 3px 8px rgba(0,0,0,.3); pointer-events: none; }
-.boost-btn {
-  position: absolute; right: 28px; bottom: 110px; width: 96px; height: 96px; border-radius: 50%; padding: 0; pointer-events: auto; touch-action: none;
-  font: 20px var(--marker); color: #fff; background: var(--red-ink); border-color: #7a1f1f;
+.pad-btn.held { transform: translateY(3px) scale(.96); box-shadow: 0 1px 0 rgba(0,0,0,.25); opacity: 1; }
+.pad-btn.steer { width: 88px; height: 88px; font-size: 34px; background: var(--ink); border-color: #222; }
+.pad-btn.drift { height: 58px; font-size: 15px; background: #2f5f9e; border-color: #1d3d66; }
+.pad-btn.boost { height: 58px; font-size: 16px; background: #d98a1c; border-color: #8a5410; }
+.pad-btn.brake { height: 84px; background: var(--red-ink); border-color: #7a1f1f; }
+.pad-btn.gas { height: 110px; background: #2f8a3e; border-color: #1c5a27; }
+.boost-meters.top { top: 64px; bottom: auto; }
+
+/* Phones held upright in RC Sumo: ask for landscape (where the browser can't lock it). */
+.rotate-phone { display: none; }
+@media (pointer: coarse) and (orientation: portrait) {
+  .rotate-phone {
+    position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px;
+    background: rgba(40, 40, 44, .92);
+  }
+  .rotate-phone .card { text-align: center; max-width: 320px; }
+  .rotate-phone .rotate-icon { font-size: 64px; animation: rotate-phone 1.6s ease-in-out infinite; }
 }
+@keyframes rotate-phone { 0%, 30% { transform: rotate(0deg); } 60%, 100% { transform: rotate(-90deg); } }
 .rc-badge { top: auto; bottom: 74px; }
 @media (max-width: 600px) {
   .chalkboard h1 { font-size: 34px; }

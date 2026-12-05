@@ -87,7 +87,7 @@ export function startHostLinks(code: string, me: string, onLink: (uid: string, s
 function gotInput(uid: string, i: NetInput) {
   const prev = net.remote.get(uid)
   // First input from someone: don't count presses made before we were listening.
-  net.remote.set(uid, { th: i.th, st: i.st, bc: i.bc, used: prev ? prev.used : i.bc })
+  net.remote.set(uid, { th: i.th, st: i.st, bc: i.bc, hb: i.hb === 1 ? 1 : 0, used: prev ? prev.used : i.bc })
   // 'own' mode: the guest's own report of their car. Skip anything older than what we have
   // (the direct link doesn't keep order, and the relay repeats everyone's last message).
   if (i.cs && typeof i.k === 'number' && typeof i.n === 'number') {

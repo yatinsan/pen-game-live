@@ -41,6 +41,12 @@ const STEER_OUT = 8
 const FULL_TURN_SPEED = 2
 /** How quickly the tyres bring the car's spin back in line after a knock (per second). */
 const YAW_GRIP = 10
+/** Handbrake (drift): engine pull kept, braking (units/s²), sideways grip kept, extra turn, spin grip. */
+const HB_ENGINE = 0.4
+const HB_BRAKE = 2.5
+const HB_GRIP = 0.2
+const HB_TURN = 1.6
+const HB_YAW_GRIP = 6
 
 export const cars: (CarRuntime | null)[] = []
 
@@ -137,10 +143,13 @@ export function driveCar(car: CarRuntime, input: DriveInput, dt: number, now: nu
   if (t !== 0 && (Math.sign(t) !== Math.sign(vf) || Math.abs(vf) < top)) along = t * spec.accel * (Math.sign(t) !== Math.sign(vf) && Math.abs(vf) > 0.3 ? 1.6 : 1)
   // Coasting: rolling drag.
   if (t === 0) along = -Math.sign(vf) * Math.min(Math.abs(vf) / dt, 3)
+  // Handbrake: the back wheels lock, so the car scrubs off speed and the engine only half pulls.
+  const hb = !!input.handbrake
+  if (hb) along = along * HB_ENGINE - Math.sign(vf) * Math.min(Math.abs(vf) / dt, HB_BRAKE)
 
-  // Tyres resist sliding sideways, up to their grip.
+  // Tyres resist sliding sideways, up to their grip (on the handbrake they barely hold: the car slides).
   const lat = Math.hypot(lx, lz)
-  const latA = lat > 0 ? Math.min(lat / dt, spec.grip) / lat : 0
+  const latA = lat > 0 ? Math.min(lat / dt, spec.grip * (hb ? HB_GRIP : 1)) / lat : 0
 
   const m = b.mass()
   b.applyImpulse({ x: m * dt * (fx * along - lx * latA), y: 0, z: m * dt * (fz * along - lz * latA) }, true)
@@ -150,10 +159,12 @@ export function driveCar(car: CarRuntime, input: DriveInput, dt: number, now: nu
   const rate = (Math.abs(target) < Math.abs(car.steer) || Math.sign(target) !== Math.sign(car.steer) ? STEER_OUT : STEER_IN) * dt
   car.steer += Math.max(-rate, Math.min(rate, target - car.steer))
   // ...and turn like a real car: the turn rate follows the speed (no spinning on the spot), and flips in reverse.
-  const turn = car.steer * spec.turn * Math.max(-1, Math.min(1, vf / FULL_TURN_SPEED))
+  // On the handbrake the nose swings round harder, and keeps swinging while the car slides sideways.
+  const turnSpeed = hb ? (vf < 0 ? -1 : 1) * Math.hypot(v.x, v.z) : vf
+  const turn = car.steer * spec.turn * (hb ? HB_TURN : 1) * Math.max(-1, Math.min(1, turnSpeed / FULL_TURN_SPEED))
   // The tyres pull the car's spin toward that turn; a hard knock can still swing the nose round for a moment.
   const av = b.angvel()
-  b.setAngvel({ x: av.x, y: av.y + (turn - av.y) * Math.min(1, YAW_GRIP * dt), z: av.z }, true)
+  b.setAngvel({ x: av.x, y: av.y + (turn - av.y) * Math.min(1, (hb ? HB_YAW_GRIP : YAW_GRIP) * dt), z: av.z }, true)
 
   if (input.boost && now >= car.boostReady) {
     car.boostReady = now + BOOST_COOLDOWN * 1000

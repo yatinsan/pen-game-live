@@ -123,7 +123,7 @@ export const CAR_SPECS: Record<CarType, CarSpec> = {
   },
 }
 
-export const CAR_ORDER: CarType[] = ['racer', 'buggy', 'truck', 'civic', 'fk8', 'future']
+export const CAR_ORDER: CarType[] = ['civic', 'fk8', 'future', 'racer', 'buggy', 'truck']
 export const CAR_COLORS = ['#ef4444', '#2f7cf6', '#22c55e', '#f59e0b', '#a855f7', '#ec4899']
 
 /** Seconds between boosts. */

@@ -6,6 +6,7 @@ import { Launcher } from './ui/Launcher'
 // Each game is a separate download, fetched the first time it's opened.
 const PenFight = lazy(() => import('./PenFightApp'))
 const RcSumo = lazy(() => import('./rc/RcSumoApp'))
+const DeskDash = lazy(() => import('./dash/DashApp'))
 
 function Loading() {
   return (
@@ -35,6 +36,7 @@ export default function App() {
       <Suspense fallback={<Loading />}>
         {game === 'pen' && <PenFight />}
         {game === 'rc' && <RcSumo />}
+        {game === 'dash' && <DeskDash />}
       </Suspense>
       {!game && <Launcher />}
     </div>

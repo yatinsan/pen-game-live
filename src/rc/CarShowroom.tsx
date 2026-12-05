@@ -20,7 +20,7 @@ function bars(type: CarType, get: (s: CarSpec) => number) {
   return max === min ? 3 : Math.round(1 + (4 * (get(CAR_SPECS[type]) - min)) / (max - min))
 }
 
-function StatBars({ type }: { type: CarType }) {
+export function StatBars({ type }: { type: CarType }) {
   return (
     <div className="car-stats">
       {STATS.map((st) => {

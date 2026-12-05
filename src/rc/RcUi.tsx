@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toLauncher } from '../arcade'
 import { MAX_PLAYERS } from '../game/constants'
 import { useSettings } from '../game/settings'
@@ -8,7 +8,8 @@ import { SettingsDialog } from '../ui/Settings'
 import { BOOST_COOLDOWN, CAR_COLORS, CAR_ORDER, CAR_SPECS, type CarChoice } from './cars'
 import { followIndex, toggleCam, useRcCam } from './camera'
 import { cars } from './drive'
-import { MAX_HUMANS, touch } from './input'
+import { MAX_HUMANS } from './input'
+import { TouchControls } from './TouchControls'
 import { RC_HOWTO } from './howto'
 import { LinkBadge, OnlineLobby, RoomPanel } from './RcOnline'
 import { leaveRcRoom, rcBackToRoom, rcRematch, useRcNet } from './net/room'
@@ -193,70 +194,6 @@ function LocalSetupBody() {
         <button className="ready-btn" onClick={() => startMatch(active, wins)}>
           Start!
         </button>
-      </div>
-    </>
-  )
-}
-
-/** Phone buttons, held down while pressed. Several can be held at once (one finger each). */
-function HoldButton({ className, label, onHold }: { className: string; label: string; onHold: (held: boolean) => void }) {
-  const [held, setHeld] = useState(false)
-  const set = (v: boolean) => {
-    setHeld(v)
-    onHold(v)
-  }
-  return (
-    <button
-      type="button"
-      className={`pad-btn ${className} ${held ? 'held' : ''}`}
-      onPointerDown={(e) => {
-        e.preventDefault()
-        set(true)
-      }}
-      onPointerUp={() => set(false)}
-      onPointerLeave={() => set(false)}
-      onPointerCancel={() => set(false)}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      {label}
-    </button>
-  )
-}
-
-/**
- * Touch screens, like most phone racing games. Left thumb: steer left / right.
- * Right thumb: gas and brake (hold brake to reverse), with boost and drift (handbrake) above them.
- */
-function TouchControls() {
-  const keys = useRef({ left: false, right: false, gas: false, brake: false })
-  const update = (k: keyof typeof keys.current) => (held: boolean) => {
-    keys.current[k] = held
-    const { left, right, gas, brake } = keys.current
-    touch.x = (right ? 1 : 0) - (left ? 1 : 0)
-    touch.y = (brake ? 1 : 0) - (gas ? 1 : 0)
-  }
-
-  useEffect(
-    () => () => {
-      touch.x = 0
-      touch.y = 0
-      touch.boost = false
-      touch.handbrake = false
-    },
-    [],
-  )
-
-  return (
-    <>
-      <div className="pad pad-left">
-        <HoldButton className="steer" label="◀" onHold={update('left')} />
-        <HoldButton className="steer" label="▶" onHold={update('right')} />
-      </div>
-      <div className="pad pad-right">
-        <HoldButton className="drift" label="DRIFT" onHold={(h) => (touch.handbrake = h)} />
-        <HoldButton className="boost" label="BOOST" onHold={(h) => (touch.boost = h)} />
-        <HoldButton className="brake" label="BRAKE" onHold={update('brake')} />
-        <HoldButton className="gas" label="GAS" onHold={update('gas')} />
       </div>
     </>
   )

@@ -63,6 +63,33 @@ export function heading(b: RapierRigidBody) {
   return { fx: fx / l, fz: fz / l, yaw: Math.atan2(fx, fz) }
 }
 
+/**
+ * What's under the cars. RC Sumo's desk (the current map) by default; another game can swap in
+ * its own course with setTerrain, e.g. desks and books at different heights.
+ */
+export interface Terrain {
+  /** height of the surface under (x, z), ignoring anything above height y (a car can't stand on what's over it) */
+  ground(x: number, z: number, y: number): number
+  /** is there something to stand on under (x, z)? false = over an edge or a hole */
+  solid(x: number, z: number, y: number): boolean
+  /** how far (x, z) is from the nearest edge or hole (negative = over one) */
+  safety(x: number, z: number, y: number): number
+  /** on or close to a ramp (cars may pitch and roll here) */
+  nearRamp(x: number, z: number, y: number): boolean
+}
+
+const sumoTerrain: Terrain = {
+  ground: (x, z) => groundHeight(x, z),
+  solid: (x, z) => onSurface(x, z),
+  safety: (x, z) => safety(x, z),
+  nearRamp: (x, z) => nearRamp(x, z),
+}
+let terrain = sumoTerrain
+/** Drive on another game's course (null: back to RC Sumo's desk). */
+export function setTerrain(t: Terrain | null) {
+  terrain = t ?? sumoTerrain
+}
+
 /** A car marked as falling must be at least this far back inside the desk (from the edge or a hole) to drive again. */
 const RECOVER_MARGIN = 0.2
 
@@ -74,8 +101,8 @@ const RECOVER_MARGIN = 0.2
 function recover(car: CarRuntime) {
   const b = car.body
   const p = b.translation()
-  const ground = groundHeight(p.x, p.z)
-  const back = onSurface(p.x, p.z) && safety(p.x, p.z) > RECOVER_MARGIN && p.y > ground - 0.05 && p.y < ground + 0.3 && Math.abs(b.linvel().y) < 1
+  const ground = terrain.ground(p.x, p.z, p.y)
+  const back = terrain.solid(p.x, p.z, p.y) && terrain.safety(p.x, p.z, p.y) > RECOVER_MARGIN && p.y > ground - 0.05 && p.y < ground + 0.3 && Math.abs(b.linvel().y) < 1
   if (!back) return false
   car.loose = false
   car.air = false
@@ -94,8 +121,8 @@ export function driveCar(car: CarRuntime, input: DriveInput, dt: number, now: nu
   car.input = input
   if (car.loose && !recover(car)) return
 
-  const ground = groundHeight(p.x, p.z)
-  if (!onSurface(p.x, p.z) && ground === 0 && p.y < 0.12) {
+  const ground = terrain.ground(p.x, p.z, p.y)
+  if (!terrain.solid(p.x, p.z, p.y) && p.y < ground + 0.12) {
     // Over the edge or down a hole: let it tip and tumble.
     car.loose = true
     car.air = false
@@ -106,7 +133,7 @@ export function driveCar(car: CarRuntime, input: DriveInput, dt: number, now: nu
   }
 
   // Ramps and jumps: free the car to pitch and roll, and set it level again once it's back on the flat.
-  const ramp = nearRamp(p.x, p.z)
+  const ramp = terrain.nearRamp(p.x, p.z, p.y)
   const v0 = b.linvel()
   if (!car.air && (ramp || p.y > ground + 0.15)) {
     car.air = true
@@ -127,7 +154,7 @@ export function driveCar(car: CarRuntime, input: DriveInput, dt: number, now: nu
   }
 
   // In the air (off a ramp, or bounced up in a crash): no traction.
-  if (p.y > ground + 0.25 || p.y < -0.25) return
+  if (p.y > ground + 0.25 || p.y < ground - 0.25) return
 
   const { fx, fz } = heading(b)
   const v = b.linvel()

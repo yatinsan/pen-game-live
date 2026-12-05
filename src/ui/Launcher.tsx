@@ -24,6 +24,23 @@ function Art({ id }: { id: GameId }) {
         </text>
       </svg>
     )
+  if (id === 'dash')
+    return (
+      <svg viewBox="0 0 200 90" className="game-art" aria-hidden>
+        {/* a car flying off a ramp between two desks, a flag at the far side */}
+        <rect x="4" y="60" width="66" height="10" fill="#c08347" stroke="#8a5428" strokeWidth="2" />
+        <path d="M44 60 L70 48 L70 60 Z" fill="#c0392b" stroke="#7a1f1f" strokeWidth="2" />
+        <rect x="128" y="52" width="68" height="10" fill="#c08347" stroke="#8a5428" strokeWidth="2" />
+        <g transform="rotate(-14 100 32)">
+          <rect x="80" y="26" width="44" height="13" rx="4" fill="#2f7cf6" stroke="#233a78" strokeWidth="2.5" />
+          <circle cx="90" cy="41" r="6" fill="#333" />
+          <circle cx="115" cy="41" r="6" fill="#333" />
+        </g>
+        <path d="M72 46 q12 -22 30 -22" fill="none" stroke="#d3283b" strokeWidth="2" strokeDasharray="4 4" />
+        <line x1="180" y1="52" x2="180" y2="20" stroke="#4a4a4f" strokeWidth="2.5" />
+        {[0, 1, 2].flatMap((i) => [0, 1].map((j) => <rect key={`${i}${j}`} x={180 + i * 6} y={20 + j * 6} width="6" height="6" fill={(i + j) % 2 ? '#fff' : '#1b1b1f'} />))}
+      </svg>
+    )
   return (
     <svg viewBox="0 0 200 90" className="game-art" aria-hidden>
       {/* two RC cars about to collide */}

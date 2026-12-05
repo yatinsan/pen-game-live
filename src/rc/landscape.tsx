@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 
 /**
- * Phones play RC Sumo sideways.
+ * Phones play the car games (RC Sumo, Desk Dash) sideways.
  *
  * Where the browser allows it (Android Chrome and most others), the first tap goes full screen
  * and locks the screen to landscape. Browsers that can't lock (iPhone Safari) get a
@@ -38,7 +38,7 @@ export function LandscapeLock() {
       <div className="card">
         <div className="rotate-icon">📱</div>
         <h2>Turn your phone sideways</h2>
-        <p className="muted">RC Sumo is played in landscape.</p>
+        <p className="muted">This game is played in landscape.</p>
       </div>
     </div>
   )

@@ -401,6 +401,37 @@ input:focus { border-bottom-color: var(--ink); }
 .pad-btn.gas { height: 110px; background: #2f8a3e; border-color: #1c5a27; }
 .boost-meters.top { top: 64px; bottom: auto; }
 
+/* ---- Desk Dash ---- */
+/* start menu: a notebook page down the left; the showroom (your car) fills the rest */
+.dash-side {
+  position: absolute; left: 0; top: 0; bottom: 0; z-index: 10; width: min(400px, 44vw); overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px; padding: 16px 18px calc(16px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));
+  background: var(--paper); box-shadow: 4px 0 18px rgba(0,0,0,.25); color: var(--pencil);
+}
+.dash-side h2 { margin: 0; }
+.dash-side h3 { margin: 6px 0 0; }
+.dash-side-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.dash-side .car-strip { grid-template-columns: repeat(3, 1fr); }
+.dash-courses { display: flex; flex-direction: column; gap: 8px; }
+.dash-course {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; text-align: left;
+  font: 16px var(--hand); color: #7a7468; background: #fff; border: 2px solid #d9d2c0; border-radius: 8px; box-shadow: none;
+}
+.dash-course b { font: 22px var(--marker); color: var(--ink); }
+.dash-course.picked { border-color: var(--ink); background: linear-gradient(#fff, #fffbe0); box-shadow: 0 3px 0 var(--ink); }
+.dash-go { margin-top: auto; display: flex; justify-content: center; align-items: baseline; gap: 10px; font-size: 26px; }
+.dash-go small { font: 16px var(--hand); opacity: .8; }
+@media (max-height: 500px) {
+  .dash-side { gap: 6px; padding-top: 10px; }
+  .dash-side .car-blurb, .dash-side .car-stats { display: none; }
+}
+.dash-badge { background: var(--paper); padding: 4px 16px; box-shadow: var(--shadow); }
+.dash-time { font: 34px var(--marker); color: var(--ink); font-variant-numeric: tabular-nums; }
+.dash-turbo { position: absolute; left: 14px; top: 14px; display: flex; align-items: center; gap: 8px; background: var(--paper); padding: 4px 10px; box-shadow: var(--shadow); font: 15px var(--marker); color: #d98a1c; }
+.dash-turbo .bar { width: 90px; height: 10px; border: 1.5px solid var(--pencil); border-radius: 3px; overflow: hidden; }
+.dash-turbo .bar i { display: block; height: 100%; background: #d98a1c; }
+.dash-buttons { position: absolute; right: 14px; top: 14px; display: flex; gap: 8px; }
+
 /* Phones held upright in RC Sumo: ask for landscape (where the browser can't lock it). */
 .rotate-phone { display: none; }
 @media (pointer: coarse) and (orientation: portrait) {

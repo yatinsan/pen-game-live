@@ -4,7 +4,7 @@
  */
 import { create } from 'zustand'
 
-export type GameId = 'pen' | 'rc'
+export type GameId = 'pen' | 'rc' | 'dash'
 
 export interface GameInfo {
   id: GameId
@@ -28,6 +28,13 @@ export const GAMES: GameInfo[] = [
     blurb: 'Drive tiny RC cars on the desk, ram the others over the edge. Last car on the desk wins.',
     players: '2–6 players',
     modes: 'Local · CPU',
+  },
+  {
+    id: 'dash',
+    title: ['Desk', 'Dash'],
+    blurb: 'Parkour for RC cars: jump from desk to desk, hit every checkpoint and race the clock.',
+    players: '1 player',
+    modes: 'Time trial',
   },
 ]
 

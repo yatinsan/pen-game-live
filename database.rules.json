@@ -20,7 +20,11 @@
         ".read": "auth != null",
         // Create a room you host (sitting in seat 0 yourself), or delete it as host.
         ".write": "auth != null && ((!data.exists() && newData.child('hostId').val() === auth.uid && newData.child('seats').child('0').val() === auth.uid && newData.child('players').child(auth.uid).child('slot').val() === 0) || (data.exists() && !newData.exists() && data.child('hostId').val() === auth.uid))",
-        "hostId": { ".validate": "newData.isString()" },
+        // A player still in the room takes over as host once the old host has left (or was dropped).
+        "hostId": {
+          ".write": "auth != null && newData.val() === auth.uid && root.child('rooms').child($code).child('players').child(auth.uid).exists() && !root.child('rooms').child($code).child('players').child(data.val() + '').exists()",
+          ".validate": "newData.isString()"
+        },
         "title": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24" },
         "maxPlayers": { ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 6 && (!data.exists() || data.val() === newData.val())" },
         "createdAt": { ".validate": "newData.isNumber()" },
@@ -36,18 +40,21 @@
         // seats/{slot}: uid. Claimed once (below maxPlayers, even mid-game), released only by its owner.
         "seats": {
           "$slot": {
-            ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists()))",
+            ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists()) || (!newData.exists() && root.child('rooms').child($code).child('players').child(auth.uid).exists() && root.child('rooms').child($code).child('players').child(data.val() + '').child('connected').val() === false && root.child('rooms').child($code).child('players').child(data.val() + '').child('droppedAt').val() < now - 30000))",
             ".validate": "newData.isString() && $slot.matches(/^[0-5]$/) && newData.parent().parent().child('players').child(newData.val()).child('slot').val() + '' === $slot"
           }
         },
         "players": {
           "$uid": {
             // Only you write your own entry, and only for a seat you hold.
-            ".write": "auth != null && auth.uid === $uid && (data.exists() || newData.parent().parent().child('seats').child(newData.child('slot').val() + '').val() === $uid)",
+            // Anyone still in the room may remove a player who has been disconnected for 30s.
+            ".write": "auth != null && ((auth.uid === $uid && (data.exists() || newData.parent().parent().child('seats').child(newData.child('slot').val() + '').val() === $uid)) || (!newData.exists() && root.child('rooms').child($code).child('players').child(auth.uid).exists() && data.child('connected').val() === false && data.child('droppedAt').val() < now - 30000))",
             ".validate": "newData.hasChildren(['name', 'slot'])",
             "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
             "slot": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < newData.parent().parent().parent().child('maxPlayers').val() && (!data.exists() || data.val() === newData.val())" },
             "connected": { ".validate": "newData.isBoolean()" },
+            // When the connection dropped (server time); cleared on reconnect.
+            "droppedAt": { ".validate": "newData.isNumber()" },
             "pen": { ".validate": "newData.isString() && newData.val().matches(/^(ballpoint|pencil|marker|fountain|gel)$/)" },
             "color": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)" },
             "ready": { ".validate": "newData.isBoolean()" },

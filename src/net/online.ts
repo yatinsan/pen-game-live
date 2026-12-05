@@ -4,7 +4,8 @@
  * rooms/{code}
  *   hostId, title, maxPlayers (2–6), winsNeeded (1–5), createdAt, status: 'lobby' | 'playing'
  *   seats/{slot}: uid                         ← one write claims a seat; the rules stop two people taking the same one
- *   players/{uid}: { name, slot, connected, pen, color, ready, joinAt? }
+ *   players/{uid}: { name, slot, connected, droppedAt?, pen, color, ready, joinAt? }
+ *     droppedAt: server time the connection dropped; after KICK_MS anyone in the room removes them
  *     joinAt: { match, round } ← joined mid-game: sits out until that round starts
  *   control: { match, round, scores?, winner? } ← which match/round every screen should be on
  *     (scores/winner let someone who joins mid-match catch up)
@@ -41,6 +42,7 @@ export interface RoomPlayer {
   name: string
   slot: PlayerId
   connected: boolean
+  droppedAt?: number
   pen?: string
   color?: string
   ready?: boolean
@@ -93,6 +95,9 @@ const randomCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(M
 const roomRef = (code: string, path = '') => ref(db, `rooms/${code}${path ? '/' + path : ''}`)
 const lobbyRef = (code: string) => ref(db, `lobbies/${code}`)
 
+/** How long a dropped player keeps their seat before they are removed (matches database.rules.json). */
+export const KICK_MS = 30_000
+
 // ---- session state (module-level, one room at a time) ----
 let unsubs: (() => void)[] = []
 let matchUnsubs: (() => void)[] = []
@@ -100,6 +105,10 @@ let control: Control | null = null
 let activeMatch = 0
 let currentMoveKey: string | null = null
 let heartbeat: number | undefined
+let serverOffset = 0
+const serverNow = () => Date.now() + serverOffset
+const kickTimers = new Map<string, number>()
+let noticeTicker: number | undefined
 const results = new Map<string, TurnResult>()
 const moveQueue: { key: string; move: Move & { round: number } }[] = []
 
@@ -201,7 +210,7 @@ export function joinRoom(rawCode: string, name: string, choice: PenChoice) {
     const players: Record<string, RoomPlayer> = room.players ?? {}
     if (players[uid]) {
       // Rejoining (e.g. after a refresh)
-      await update(roomRef(code, `players/${uid}`), { connected: true })
+      await update(roomRef(code, `players/${uid}`), { connected: true, droppedAt: null })
     } else {
       const max: number = room.maxPlayers ?? 2
       const taken = new Set(Object.keys(room.seats ?? {}).map(Number))
@@ -242,18 +251,42 @@ export function joinRoom(rawCode: string, name: string, choice: PenChoice) {
 function enterRoom(code: string, uid: string) {
   leaveListeners()
   useOnline.setState({ code, uid, error: '' })
-  const conn = roomRef(code, `players/${uid}/connected`)
-  onDisconnect(conn).set(false)
-  set(conn, true)
+  const me = roomRef(code, `players/${uid}`)
 
   netHooks.onLocalMove = sendMove
 
   unsubs.push(
+    // Presence: on every (re)connect mark us connected and re-arm the drop marker
+    // (onDisconnect handlers fire once, so they must be set again after each reconnect).
+    onValue(ref(db, '.info/connected'), (s) => {
+      if (s.val() !== true) return
+      onDisconnect(me).update({ connected: false, droppedAt: serverTimestamp() })
+      // Fails harmlessly if we were removed while away (the players listener handles that).
+      update(me, { connected: true, droppedAt: null }).catch(() => {})
+    }),
+    onValue(ref(db, '.info/serverTimeOffset'), (s) => {
+      serverOffset = Number(s.val()) || 0
+    }),
     onValue(roomRef(code, 'players'), (s) => {
-      useOnline.setState({ players: s.val() ?? {} })
+      const players: Record<string, RoomPlayer> = s.val() ?? {}
+      const wasIn = !!useOnline.getState().players[uid]
+      if (wasIn && !players[uid]) {
+        // We are no longer in the room: removed after dropping out, or the room closed.
+        leaveRoom()
+        useGame.getState().toMenu()
+        useOnline.setState({
+          error: Object.keys(players).length
+            ? 'You were removed from the room after being disconnected for too long.'
+            : 'The room was closed.',
+        })
+        return
+      }
+      useOnline.setState({ players })
       // Show everyone's picks on the desk while choosing.
       if (useOnline.getState().status === 'lobby' || useGame.getState().mode === 'lobby') previewPens()
       else applyPenChanges()
+      scheduleKicks()
+      maybeClaimHost()
       checkPlayers()
       publishLobby()
     }),
@@ -266,7 +299,9 @@ function enterRoom(code: string, uid: string) {
         return
       }
       useOnline.setState({ hostId: s.val() })
+      maybeClaimHost()
       startHosting()
+      checkPlayers()
     }),
     onValue(roomRef(code, 'title'), (s) => useOnline.setState({ title: s.val() ?? code })),
     onValue(roomRef(code, 'maxPlayers'), (s) => useOnline.setState({ maxPlayers: s.val() ?? 2 })),
@@ -333,6 +368,48 @@ function publishLobby() {
   }).catch(() => {})
 }
 
+/** The host is gone (left, or removed after dropping): the first connected player in seat order takes over. */
+function maybeClaimHost() {
+  const { code, uid, hostId, players } = useOnline.getState()
+  if (!code || !uid || !players[uid] || !hostId || players[hostId]) return
+  const next = seated(players).find((p) => p.connected)
+  if (next?.uid === uid) set(roomRef(code, 'hostId'), uid).catch(() => {})
+}
+
+/** Start a removal timer for every player whose connection dropped; cancel it if they come back. */
+function scheduleKicks() {
+  const { players, uid } = useOnline.getState()
+  for (const [id, t] of kickTimers) {
+    if (!players[id] || players[id].connected) {
+      window.clearTimeout(t)
+      kickTimers.delete(id)
+    }
+  }
+  for (const [id, p] of Object.entries(players)) {
+    if (id === uid || p.connected || kickTimers.has(id)) continue
+    const at = (p.droppedAt ?? serverNow()) + KICK_MS + 500
+    kickTimers.set(id, window.setTimeout(() => kick(id, 0), Math.max(0, at - serverNow())))
+  }
+  // Keep the countdown in the notice ticking while someone is away.
+  if (kickTimers.size && noticeTicker === undefined) noticeTicker = window.setInterval(checkPlayers, 1000)
+  if (!kickTimers.size && noticeTicker !== undefined) {
+    window.clearInterval(noticeTicker)
+    noticeTicker = undefined
+  }
+}
+
+/** Remove a player who stayed disconnected past KICK_MS. Everyone still here tries; the first write wins. */
+function kick(id: string, tries: number) {
+  kickTimers.delete(id)
+  const { code, players } = useOnline.getState()
+  const p = players[id]
+  if (!code || !p || p.connected) return
+  update(roomRef(code), { [`players/${id}`]: null, [`seats/${p.slot}`]: null }).catch(() => {
+    // Clocks may differ a little from the server's: try again shortly (unless someone else already did it).
+    if (tries < 5 && !kickTimers.has(id)) kickTimers.set(id, window.setTimeout(() => kick(id, tries + 1), 2000))
+  })
+}
+
 export function canStart() {
   const { status, players } = useOnline.getState()
   const list = Object.values(players)
@@ -362,8 +439,11 @@ function checkPlayers() {
 
   const dropped = Object.entries(players)
     .filter(([id, p]) => id !== uid && !p.connected)
-    .map(([, p]) => p.name)
-  const notice = dropped.length ? `${dropped.join(', ')} disconnected — waiting…` : ''
+    .map(([, p]) => {
+      const left = p.droppedAt ? Math.max(0, Math.ceil((p.droppedAt + KICK_MS - serverNow()) / 1000)) : null
+      return left === null ? `${p.name} disconnected — waiting…` : `${p.name} disconnected — removing in ${left}s`
+    })
+  const notice = dropped.join(' · ')
   if (useGame.getState().notice !== notice) useGame.getState().setNotice(notice)
 }
 
@@ -577,6 +657,10 @@ function leaveListeners() {
   matchUnsubs = []
   window.clearInterval(heartbeat)
   heartbeat = undefined
+  window.clearInterval(noticeTicker)
+  noticeTicker = undefined
+  kickTimers.forEach((t) => window.clearTimeout(t))
+  kickTimers.clear()
   hostingCode = null
   control = null
   activeMatch = 0
@@ -593,17 +677,19 @@ export async function leaveRoom() {
   leaveListeners()
   useOnline.setState({ code: null, hostId: null, status: null, players: {}, title: '' })
   if (!code || !uid) return
-  const conn = roomRef(code, `players/${uid}/connected`)
-  onDisconnect(conn).cancel()
-  off(conn)
+  const me = roomRef(code, `players/${uid}`)
+  onDisconnect(me).cancel()
+  off(me)
+  // Anyone else still connected? Then the game goes on without us.
+  const othersHere = Object.entries(players).some(([id, p]) => id !== uid && p.connected)
   try {
     if (uid === hostId) {
       onDisconnect(lobbyRef(code)).cancel()
       await remove(lobbyRef(code))
-      await remove(roomRef(code))
-    } else {
-      await update(roomRef(code), { [`players/${uid}`]: null, ...(slot !== undefined ? { [`seats/${slot}`]: null } : {}) })
+      // Alone: close the room. Otherwise just leave; the next player takes over as host.
+      if (!othersHere) return await remove(roomRef(code))
     }
+    await update(roomRef(code), { [`players/${uid}`]: null, ...(slot !== undefined ? { [`seats/${slot}`]: null } : {}) })
   } catch (e) {
     console.warn('leaveRoom', e)
   }

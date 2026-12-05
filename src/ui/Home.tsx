@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { MAX_PLAYERS } from '../game/constants'
 import { loadChoice } from '../game/pens'
 import { useGame } from '../game/store'
-import { onlineAvailable, usingEmulator } from '../net/firebase'
+import { onlineAvailable } from '../net/firebase'
 import { enterRoom, hostRoom, isOpen, startLobby, useLobby } from '../net/lobby'
 import { toLauncher } from '../arcade'
 import { MIN_NAME, setName, useProfile } from '../profile'
@@ -133,7 +133,6 @@ export function Home() {
 
         {!nameOk && <p className="error small">Write your name (at least {MIN_NAME} letters) to play online.</p>}
         {(error || roomError) && <p className="error">{error || roomError}</p>}
-        {usingEmulator && <p className="muted small">Using the local Firebase emulator.</p>}
       </div>
 
       {dialog === 'settings' && <SettingsDialog howTo={PEN_HOWTO} onClose={() => setDialog(null)} />}

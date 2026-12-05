@@ -7,22 +7,18 @@ Two games on the same classroom desk, picked from a launcher (each is its own la
 
 React Three Fiber + Rapier physics, online play over Firebase Realtime Database (Pen Fight) and WebRTC (RC Sumo).
 
-## Run locally (no Firebase account needed)
+## Run locally
 
 ```bash
 npm install
-npm run emulators   # terminal 1: local Firebase auth + database
-npm run dev         # terminal 2: the game
+npm run dev
 ```
-
-Open the game in a few browser tabs → **Host a room** (pick 2–6 players) in one, then **Join** it from the room list (or by its 5-letter code) in the others. Everyone presses Ready; a full room starts by itself, or the host can start early with 2+.
 
 **Local play** needs no Firebase at all: 2–6 seats on one screen, each a person (pass the device) or a CPU.
 
-If ports 9099/9000 are taken, run the emulators on other ports and set `VITE_EMULATOR_AUTH_PORT` / `VITE_EMULATOR_DB_PORT` for `npm run dev` (and `AUTH_PORT` / `DB_PORT` for `npm run test:rules`).
-`npm run test:rules` checks the security rules against the running emulator.
+**Online play** needs a Firebase project (below) with its config in `.env.local`. Open the game in a few browser tabs → **Host a room** (pick 2–6 players) in one, then **Join** it from the room list (or by its 5-letter code) in the others. Everyone presses Ready; a full room starts by itself, or the host can start early with 2+.
 
-## Use a real Firebase project
+## Set up Firebase
 
 1. Firebase console → create a project.
 2. **Build → Authentication** → Get started → enable **Anonymous** sign-in.
@@ -50,8 +46,12 @@ Code: `src/net/online.ts` (rooms + sync), `src/net/lobby.ts` (room list), `src/n
 RC Sumo is real-time, so it doesn't send every move through Firebase:
 
 - **The host runs the match.** Its screen simulates every car for real, decides knock-outs and scores, and writes the match state to `rcRooms/{code}/game`.
-- **Guests send only their controls** (throttle, steer, a boost counter) ~30 times a second, and get a **snapshot** of every car ~20 times a second.
-- Guests simulate too, so their own car reacts instantly; each snapshot gently pulls the cars toward the host's version (and snaps them if they're far off).
+- **Guests send only their controls** (throttle, steer, a boost counter) ~30 times a second, and get a **snapshot** of every car ~30 times a second.
+- Guests simulate too, so their own car reacts instantly. Snapshots pull the other cars toward where the host will have them by the time the guest's keys arrive; your own car is left alone while you drive on your own and gets a gentle position fix only while it's touching another car (eased in and out). Corrections slide on screen instead of jumping.
+- **Sync setting** (the host picks it in the room, stored in `rcRooms/{code}/sync`):
+  - **Own car** (`own`, the default): each player's screen is the truth for their own car, and nothing pulls it back. Guests send their car's state with their controls; the host passes it on in its snapshots and decides knock-outs from it. Every screen still simulates hits, so they show up instantly, then each car slides toward its owner's version. Smoother for guests, but in a close fight at the edge the owner's screen wins.
+  - **Host decides** (`host`): everything above.
+  - Needs the `sync` rule in `database.rules.json` deployed (`firebase deploy --only database`); until then the room can't be switched.
 - Data goes over a **WebRTC data channel** straight between the two devices (unordered, no retries). Firebase only carries the connection setup (`rcRooms/{code}/signal/{to}/{from}`).
 - If a direct link can't be made in 7 s (strict mobile or school networks), that guest falls back to **relaying through Firebase** (`relay/in/{uid}`, `relay/state`, 10 a second). Slower, but no paid relay server is needed.
 - Rooms are listed in `rcLobbies/{code}`. Everyone presses Ready and the match starts; the host picks wins needed and CPU cars. Players who join mid-match get a car at the next round; leavers sit out.

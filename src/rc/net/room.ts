@@ -3,6 +3,7 @@
  *
  * rcRooms/{code}
  *   hostId, title, createdAt, status: 'lobby' | 'playing', winsNeeded (1–5), cpus (0–5), map ('desk' | 'big'),
+ *   sync: 'host' | 'own' (who decides where each car is, see sync.ts; missing = 'own'),
  *   lobbyId: bumps each time the host goes back to the room (so old "ready"s don't count)
  *   players/{uid}: { name, car, color, ready (= lobbyId when ready), joined }
  *   game: the host's match state (seats, scores, alive, round, …), mirrored by guests
@@ -32,7 +33,7 @@ import { CAR_COLORS, CAR_ORDER, CAR_SPECS, type CarChoice, type CarType } from '
 import { isMapId, type MapId } from '../maps'
 import { roundHooks, seatLeft, setMap, showSeats, startMatch, toSetup, useRc, type RcSeat, type RcState } from '../store'
 import { broadcast, dropPeer, startGuestLink, startHostLinks, stopLinks, type LinkState } from './link'
-import { net, type Snapshot } from './sync'
+import { isSyncMode, net, type Snapshot, type SyncMode } from './sync'
 
 export interface RcPlayer {
   name: string
@@ -60,6 +61,7 @@ interface RcNetState {
   lobbyId: number
   winsNeeded: number
   cpus: number
+  sync: SyncMode
   players: Record<string, RcPlayer>
   /** guest: my link to the host; host: each guest's link */
   link: LinkState | null
@@ -80,6 +82,7 @@ export const useRcNet = create<RcNetState>(() => ({
   lobbyId: 0,
   winsNeeded: 3,
   cpus: 0,
+  sync: 'own',
   players: {},
   link: null,
   ping: null,
@@ -179,6 +182,8 @@ export function hostRcRoom() {
       lobbyId: 1,
       players: { [uid]: me(car) },
     })
+    // Written on its own, so hosting still works if the database rules don't know this setting yet.
+    set(roomRef(code, 'sync'), loadSync()).catch(() => {})
     enter(code, uid)
     return code
   })
@@ -233,6 +238,11 @@ function enter(code: string, uid: string) {
   watch('winsNeeded', (v) => useRcNet.setState({ winsNeeded: (v as number) ?? 3 }))
   watch('cpus', (v) => useRcNet.setState({ cpus: (v as number) ?? 0 }))
   watch('map', (v) => setMap(isMapId(v) ? v : 'desk'))
+  watch('sync', (v) => {
+    const sync = isSyncMode(v) ? v : 'own'
+    net.sync = sync
+    useRcNet.setState({ sync })
+  })
   watch('lobbyId', (v) => useRcNet.setState({ lobbyId: (v as number) ?? 1 }))
   watch('players', (v) => {
     const players = (v ?? {}) as Record<string, RcPlayer>
@@ -348,11 +358,11 @@ function publishGame() {
   set(roomRef(code, 'game'), JSON.parse(json)).catch((e) => console.warn('publish game', e))
 }
 
-/** Host, every physics step: snapshots to the guests (~20 a second). */
+/** Host, every physics step: snapshots to the guests (~30 a second). */
 let steps = 0
 export function hostTick(snap: () => Snapshot) {
   const { code } = useRcNet.getState()
-  if (!code || ++steps % 3) return
+  if (!code || ++steps % 2) return
   broadcast(code, snap())
 }
 
@@ -478,6 +488,21 @@ export function setRcMap(m: MapId) {
   set(roomRef(code, 'map'), m)
 }
 
+const SYNC_KEY = 'rcsumo.sync'
+const loadSync = (): SyncMode => {
+  const m = localStorage.getItem(SYNC_KEY)
+  return isSyncMode(m) ? m : 'own'
+}
+
+export function setRcSync(m: SyncMode) {
+  const { code } = useRcNet.getState()
+  if (!code || !isRcHost()) return
+  localStorage.setItem(SYNC_KEY, m)
+  set(roomRef(code, 'sync'), m).catch(() =>
+    useRcNet.setState({ error: "Couldn't change the sync mode: the database rules need updating (firebase deploy --only database)." }),
+  )
+}
+
 export function setRcCpus(n: number) {
   const { code } = useRcNet.getState()
   if (code && isRcHost()) set(roomRef(code, 'cpus'), n)
@@ -492,13 +517,16 @@ function leaveListeners() {
   roundHooks.beforeRound = undefined
   net.role = 'local'
   net.remote.clear()
+  net.owned.clear()
+  net.sync = 'own'
+  net.fight = 0
   net.pending = null
 }
 
 export async function leaveRcRoom() {
   const { code, uid, hostId } = useRcNet.getState()
   leaveListeners()
-  useRcNet.setState({ code: null, hostId: null, status: null, players: {}, title: '', link: null, ping: null, links: {} })
+  useRcNet.setState({ code: null, hostId: null, status: null, players: {}, title: '', link: null, ping: null, links: {}, sync: 'own' })
   toSetup()
   if (!code || !uid) return
   try {

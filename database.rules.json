@@ -126,6 +126,10 @@
           ".write": "auth != null && root.child('rcRooms').child($code).child('hostId').val() === auth.uid",
           ".validate": "newData.val() === 'desk' || newData.val() === 'big'"
         },
+        "sync": {
+          ".write": "auth != null && root.child('rcRooms').child($code).child('hostId').val() === auth.uid",
+          ".validate": "newData.val() === 'host' || newData.val() === 'own'"
+        },
         "lobbyId": {
           ".write": "auth != null && root.child('rcRooms').child($code).child('hostId').val() === auth.uid",
           ".validate": "newData.isNumber()"

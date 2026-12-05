@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { CoefficientCombineRule, CuboidCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier'
-import type { Group, MeshStandardMaterial } from 'three'
+import { Quaternion, type Group, type MeshStandardMaterial } from 'three'
 import { sfx } from '../game/sound'
 import { CAR_SPECS, wheelSetup, type CarChoice } from './cars'
 import { CarBody, WheelModel } from './carModel'
@@ -15,6 +15,12 @@ interface CarProps {
   yaw: number
 }
 
+/** How quickly the drawn car catches up with a correction (seconds to ~63%). */
+const VIS_EASE = 0.08
+const IDENTITY = new Quaternion()
+const tmpQ = new Quaternion()
+const bodyQ = new Quaternion()
+const invQ = new Quaternion()
 
 /** A small RC car. Body sizes come from the car type; the collider is one box around body and wheels. */
 export function Car({ index, choice, position, yaw }: CarProps) {
@@ -36,14 +42,36 @@ export function Car({ index, choice, position, yaw }: CarProps) {
       loose: false,
       air: false,
       lastHit: null,
+      touching: 0,
       input: { throttle: 0, steer: 0, boost: false },
       speed: 0,
       steer: 0,
+      vis: { x: 0, y: 0, z: 0, q: { x: 0, y: 0, z: 0, w: 1 } },
     }
     return () => {
       if (cars[index]?.body === b) cars[index] = null
     }
   }, [index, spec])
+
+  // Online guest: slide the drawn car onto the physics body after a correction from the host.
+  const visual = useRef<Group>(null)
+  useFrame((_, dt) => {
+    const c = cars[index]
+    const g = visual.current
+    if (!c || !g?.parent) return
+    const vis = c.vis
+    const decay = Math.exp(-dt / VIS_EASE)
+    vis.x *= decay
+    vis.y *= decay
+    vis.z *= decay
+    tmpQ.set(vis.q.x, vis.q.y, vis.q.z, vis.q.w).slerp(IDENTITY, 1 - decay)
+    vis.q = { x: tmpQ.x, y: tmpQ.y, z: tmpQ.z, w: tmpQ.w }
+    // vis is in world space; the group sits inside the car, so turn it into the car's own frame.
+    g.parent.getWorldQuaternion(bodyQ)
+    invQ.copy(bodyQ).invert()
+    g.position.set(vis.x, vis.y, vis.z).applyQuaternion(invQ)
+    g.quaternion.copy(invQ).multiply(tmpQ).multiply(bodyQ)
+  })
 
   // Spin the wheels with the car's speed and turn the front ones with the steering.
   useFrame((_, dt) => {
@@ -82,10 +110,16 @@ export function Car({ index, choice, position, yaw }: CarProps) {
         if (!me || !them) return
         const now = performance.now()
         me.lastHit = { by: j, at: now }
+        me.touching++
         const a = me.body.linvel()
         const b = them.body.linvel()
         const rel = Math.hypot(a.x - b.x, a.z - b.z)
         if (index < j) sfx.crash(Math.min(1, rel / 6))
+      }}
+      onCollisionExit={({ other }) => {
+        const j = (other.rigidBodyObject?.userData as { car?: number } | undefined)?.car
+        const me = cars[index]
+        if (j !== undefined && me) me.touching = Math.max(0, me.touching - 1)
       }}
     >
       <CuboidCollider
@@ -97,6 +131,7 @@ export function Car({ index, choice, position, yaw }: CarProps) {
         restitution={0.35}
       />
 
+      <group ref={visual}>
       {spec.model ? (
         <Suspense fallback={<GlbCarPlaceholder spec={spec} color={choice.color} />}>
           <GlbCar spec={spec} color={choice.color} index={index} />
@@ -104,6 +139,7 @@ export function Car({ index, choice, position, yaw }: CarProps) {
       ) : (
         <CodeCar index={index} choice={choice} wheelsRef={wheels} frontsRef={fronts} tailRef={tail} />
       )}
+      </group>
     </RigidBody>
   )
 }

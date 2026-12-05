@@ -18,12 +18,20 @@ export interface CarRuntime {
   /** rotations unlocked on a ramp or in the air, so the car pitches and rolls; levelled again on landing */
   air: boolean
   lastHit: { by: number; at: number } | null
+  /** how many other cars this one is touching right now */
+  touching: number
   /** last input, for the wheel animation */
   input: DriveInput
   /** forward speed, for the wheel animation and engine */
   speed: number
   /** where the front wheels point now, -1…1 (eases toward the stick instead of snapping) */
   steer: number
+  /**
+   * Online guest: how far the drawn car is from the physics body, so a correction from the host
+   * slides on screen instead of jumping. World-space offset, and a rotation: drawn = q × body.
+   * Shrinks to nothing over ~0.1 s (Car.tsx).
+   */
+  vis: { x: number; y: number; z: number; q: { x: number; y: number; z: number; w: number } }
 }
 
 /** How fast the front wheels turn toward the stick, and back to centre (per second, full lock = 1). */
@@ -49,12 +57,36 @@ export function heading(b: RapierRigidBody) {
   return { fx: fx / l, fz: fz / l, yaw: Math.atan2(fx, fz) }
 }
 
+/** A car marked as falling must be at least this far back inside the desk (from the edge or a hole) to drive again. */
+const RECOVER_MARGIN = 0.2
+
+/**
+ * A car marked as falling (its centre went over an edge or a hole) that didn't fall after all,
+ * e.g. it slid back onto the desk: set it back on its wheels and give the tyres back.
+ * Without this it would glide on with no grip (the body itself has no friction) until pushed off.
+ */
+function recover(car: CarRuntime) {
+  const b = car.body
+  const p = b.translation()
+  const ground = groundHeight(p.x, p.z)
+  const back = onSurface(p.x, p.z) && safety(p.x, p.z) > RECOVER_MARGIN && p.y > ground - 0.05 && p.y < ground + 0.3 && Math.abs(b.linvel().y) < 1
+  if (!back) return false
+  car.loose = false
+  car.air = false
+  const { yaw } = heading(b)
+  if (p.y > ground + 0.02) b.setTranslation({ x: p.x, y: ground + 0.02, z: p.z }, true)
+  b.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true)
+  b.setAngvel({ x: 0, y: b.angvel().y, z: 0 }, true)
+  b.setEnabledRotations(false, true, false, true)
+  return true
+}
+
 /** One physics step of driving for one car. */
 export function driveCar(car: CarRuntime, input: DriveInput, dt: number, now: number) {
   const { body: b, spec } = car
   const p = b.translation()
   car.input = input
-  if (car.loose) return
+  if (car.loose && !recover(car)) return
 
   const ground = groundHeight(p.x, p.z)
   if (!onSurface(p.x, p.z) && ground === 0 && p.y < 0.12) {

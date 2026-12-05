@@ -87,7 +87,13 @@ export function startHostLinks(code: string, me: string, onLink: (uid: string, s
 function gotInput(uid: string, i: NetInput) {
   const prev = net.remote.get(uid)
   // First input from someone: don't count presses made before we were listening.
-  net.remote.set(uid, { ...i, used: prev ? prev.used : i.bc })
+  net.remote.set(uid, { th: i.th, st: i.st, bc: i.bc, used: prev ? prev.used : i.bc })
+  // 'own' mode: the guest's own report of their car. Skip anything older than what we have
+  // (the direct link doesn't keep order, and the relay repeats everyone's last message).
+  if (i.cs && typeof i.k === 'number' && typeof i.n === 'number') {
+    const had = net.owned.get(uid)
+    if (!had || i.n > had.n) net.owned.set(uid, { cs: i.cs, k: i.k, l: Math.min(0.25, Math.max(0, i.l ?? 0.05)), n: i.n, fresh: true })
+  }
 }
 
 async function handleGuestSignal(code: string, me: string, uid: string, sig: Signal, onLink: (uid: string, s: LinkState) => void) {
@@ -155,6 +161,7 @@ export function dropPeer(uid: string) {
   peers.delete(uid)
   relayGuests.delete(uid)
   net.remote.delete(uid)
+  net.owned.delete(uid)
 }
 
 // ==================================================================== guest

@@ -8,9 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "emulators": "firebase emulators:start --only auth,database --project demo-penfight",
-    "deploy": "npm run build && firebase deploy --only hosting,database",
-    "test:rules": "node scripts/test-rules.mjs"
+    "deploy": "npm run build && firebase deploy --only hosting,database"
   },
   "dependencies": {
     "@fontsource/patrick-hand": "^5.3.0",

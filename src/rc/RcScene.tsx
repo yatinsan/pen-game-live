@@ -16,28 +16,42 @@ import { humanInput } from './input'
 import { arena, MAPS, type MapId, type RcMap } from './maps'
 import { hostTick, useRcNet } from './net/room'
 import { sendInput } from './net/link'
-import { applySnapshot, makeSnapshot, net, remoteInput, roundKey } from './net/sync'
+import { applySnapshot, carState, followCar, makeSnapshot, net, remoteInput, roundKey } from './net/sync'
 import { knockOut, useRc } from './store'
 
 const IDLE = { throttle: 0, steer: 0, boost: false }
 
 let guestSteps = 0
 
-/** Guest: read my controls, count boost presses, and send them to the host (~30 a second). */
-function guestControls(live: boolean) {
+/**
+ * Guest: read my controls, count boost presses, and send them to the host (~30 a second).
+ * In 'own' mode my car's state goes with them: my screen is the truth for my car.
+ */
+function guestControls(live: boolean, mine: number, key: number) {
   const raw = humanInput(0, 1)
   const pressed = raw.boost && !net.lastBoostHeld
   net.lastBoostHeld = raw.boost
   if (pressed && live) net.boostCount++
   const { code } = useRcNet.getState()
-  if (code && ++guestSteps % 2 === 0) sendInput(code, net.me, { th: raw.throttle, st: raw.steer, bc: net.boostCount })
+  if (code && ++guestSteps % 2 === 0) {
+    const car = mine >= 0 ? cars[mine] : null
+    const own = net.sync === 'own' && car ? { cs: carState(car), k: key, l: net.latency, n: Date.now() } : {}
+    sendInput(code, net.me, { th: raw.throttle, st: raw.steer, bc: net.boostCount, ...own })
+  }
   return { throttle: raw.throttle, steer: raw.steer, boost: pressed }
+}
+
+/** Host, 'own' mode: which guest owns each car (undefined: I do, or it's a CPU). */
+function guestOwners(seats: { cpu: boolean; uid?: string }[]) {
+  if (net.role !== 'host' || net.sync !== 'own') return []
+  return seats.map((seat) => (!seat.cpu && seat.uid && seat.uid !== net.me ? seat.uid : undefined))
 }
 
 /**
  * Reads everyone's controls and drives every car, every physics step.
  *   local: this screen's keyboards/touch + CPUs.
  *   host:  my controls, the guests' (sent over the network) + CPUs; snapshots go out after each step.
+ *          'own' mode: each guest's car follows that guest's own reports instead (see sync.ts).
  *   guest: my controls for my car, the host's last-known controls for the rest, corrected by snapshots.
  */
 function Driver() {
@@ -53,7 +67,7 @@ function Driver() {
       const snap = net.pending
       net.pending = null
       if (snap && snap.k === key) applySnapshot(snap, mine)
-      const myInput = guestControls(live && mine >= 0 && s.alive[mine])
+      const myInput = guestControls(live && mine >= 0 && s.alive[mine], mine, key)
       s.seats.forEach((_, i) => {
         const car = cars[i]
         if (!car) return
@@ -65,11 +79,24 @@ function Driver() {
     }
 
     const humans = role === 'host' ? 1 : s.seats.filter((x) => !x.cpu).length
+    const owners = guestOwners(s.seats)
     let human = 0
     s.seats.forEach((seat, i) => {
       const car = cars[i]
       if (!car) return
       const n = seat.cpu ? -1 : human++
+      // 'own' mode: a guest's car follows that guest's reports, driven between them by their last stick.
+      const owner = owners[i]
+      if (owner) {
+        const o = net.owned.get(owner)
+        const current = o && o.k === key ? o : null
+        if (current?.fresh) {
+          followCar(car, current.cs, current.l)
+          current.fresh = false
+        }
+        driveCar(car, live && s.alive[i] && current ? { throttle: current.cs[13], steer: current.cs[14], boost: false } : IDLE, world.timestep, now)
+        return
+      }
       if (!live || !s.alive[i]) {
         driveCar(car, IDLE, world.timestep, now)
         return
@@ -88,15 +115,24 @@ function Driver() {
   useAfterPhysicsStep(() => {
     const s = useRc.getState()
     const now = performance.now()
-    if (net.role === 'host') hostTick(() => makeSnapshot(roundKey(s.matchId, s.round)))
+    const key = roundKey(s.matchId, s.round)
+    const owners = guestOwners(s.seats)
+    if (net.role === 'host') hostTick(() => makeSnapshot(key, owners))
     // Only the local game or the host decides who fell off.
     const scoring = net.role !== 'guest' && (s.mode === 'playing' || s.mode === 'roundOver')
     cars.forEach((car, i) => {
       if (!car) return
-      const y = car.body.translation().y
+      let y = car.body.translation().y
       // Fallen cars that slipped past the floor: stop simulating them.
       if (y < FLOOR_Y - 2 && car.body.isEnabled()) car.body.setEnabled(false)
       if (!scoring || !s.alive[i]) return
+      // 'own' mode: a guest's car is out when its owner's screen says it fell, not when my guess does.
+      const owner = owners[i]
+      if (owner) {
+        const o = net.owned.get(owner)
+        if (!o || o.k !== key) return
+        y = o.cs[1]
+      }
       if (y < FALL_Y) {
         const hit = car.lastHit && now - car.lastHit.at < BLAME_MS ? car.lastHit.by : null
         knockOut(i, hit)

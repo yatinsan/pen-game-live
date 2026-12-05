@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { MAX_PLAYERS } from '../game/constants'
-import { onlineAvailable, usingEmulator } from '../net/firebase'
+import { onlineAvailable } from '../net/firebase'
 import { NumberPick, WinsPicker } from '../ui/controls'
 import { CarShowroom } from './CarShowroom'
 import { CAR_SPECS, type CarChoice } from './cars'
@@ -17,10 +17,12 @@ import {
   setRcCpus,
   setRcMap,
   setRcReady,
+  setRcSync,
   setRcWins,
   startRcLobby,
   useRcNet,
 } from './net/room'
+import type { SyncMode } from './net/sync'
 
 /** The Online tab of the setup sheet: host a room, type a code, or pick one from the list. */
 export function OnlineLobby() {
@@ -82,7 +84,6 @@ export function OnlineLobby() {
         ))}
       </ul>
       {error && <p className="error">{error}</p>}
-      {usingEmulator && <p className="muted small">Using the local Firebase emulator.</p>}
     </>
   )
 }
@@ -102,9 +103,14 @@ export function LinkBadge() {
   return <span className="link-pill">⚡ direct{ping !== null ? ` · ${ping} ms` : ''}</span>
 }
 
-/** Inside an online room: pick your car, get ready; the host sets wins and CPUs. */
+const SYNC_MODES: { id: SyncMode; label: string; blurb: string }[] = [
+  { id: 'own', label: 'Own car', blurb: 'Each player decides where their own car is. Smooth for everyone, but close edge fights can disagree.' },
+  { id: 'host', label: 'Host decides', blurb: "The host's screen decides where every car is. Fair, but guests' cars can get corrected." },
+]
+
+/** Inside an online room: pick your car, get ready; the host sets wins, sync and CPUs. */
 export function RoomPanel() {
-  const { code, title, players, uid, hostId, lobbyId, winsNeeded, cpus, error } = useRcNet()
+  const { code, title, players, uid, hostId, lobbyId, winsNeeded, cpus, sync, error } = useRcNet()
   const host = !!uid && uid === hostId
   const map = useRc((s) => s.map)
   const [copied, setCopied] = useState(false)
@@ -189,13 +195,30 @@ export function RoomPanel() {
               <MapPicker value={map} onChange={setRcMap} disabled={!host} />
             </div>
             <p className="muted small">{MAPS[map].blurb}</p>
+            <div className="setting-row">
+              <span>Sync</span>
+              <span className="count-pick">
+                {SYNC_MODES.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`count ${sync === m.id ? 'picked' : ''}`}
+                    disabled={!host && sync !== m.id}
+                    onClick={() => host && setRcSync(m.id)}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </span>
+            </div>
+            <p className="muted small">{SYNC_MODES.find((m) => m.id === sync)!.blurb}</p>
             {host ? (
               <div className="setting-row">
                 <span>CPU cars</span>
                 <NumberPick from={0} to={Math.max(0, MAX_PLAYERS - humans)} value={Math.min(cpus, MAX_PLAYERS - humans)} onChange={setRcCpus} />
               </div>
             ) : (
-              <p className="muted small">The host picks the map, wins needed and CPU cars.</p>
+              <p className="muted small">The host picks the map, wins needed, sync and CPU cars.</p>
             )}
           </div>
           {error && <p className="error">{error}</p>}

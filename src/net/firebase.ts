@@ -1,15 +1,12 @@
 import { initializeApp } from 'firebase/app'
-import { browserSessionPersistence, connectAuthEmulator, inMemoryPersistence, initializeAuth, signInAnonymously } from 'firebase/auth'
-import { connectDatabaseEmulator, getDatabase } from 'firebase/database'
+import { browserSessionPersistence, inMemoryPersistence, initializeAuth, signInAnonymously } from 'firebase/auth'
+import { getDatabase } from 'firebase/database'
 
 const env = import.meta.env
 const hasConfig = Boolean(env.VITE_FIREBASE_API_KEY)
 
-/** Dev without config in .env.local → use the local emulators (npm run emulators). */
-export const usingEmulator = env.DEV && (!hasConfig || env.VITE_FIREBASE_EMULATOR === 'true')
-
-/** A production build without Firebase config can't play online. */
-export const onlineAvailable = hasConfig || env.DEV
+/** Without Firebase config (.env.local / .env.production) there's no online play; local play still works. */
+export const onlineAvailable = hasConfig
 
 const app = initializeApp(
   hasConfig
@@ -20,7 +17,8 @@ const app = initializeApp(
         projectId: env.VITE_FIREBASE_PROJECT_ID,
         appId: env.VITE_FIREBASE_APP_ID,
       }
-    : {
+    : // Placeholder so the modules still load; nothing connects while onlineAvailable is false.
+      {
         apiKey: 'demo-key',
         projectId: 'demo-penfight',
         databaseURL: 'https://demo-penfight-default-rtdb.firebaseio.com',
@@ -33,13 +31,6 @@ const app = initializeApp(
 const devPlayer = env.DEV && new URLSearchParams(location.search).has('as')
 export const auth = initializeAuth(app, { persistence: devPlayer ? inMemoryPersistence : browserSessionPersistence })
 export const db = getDatabase(app)
-
-if (usingEmulator) {
-  const host = location.hostname
-  // Ports can be overridden when the defaults are busy (e.g. another copy's emulators are running).
-  connectAuthEmulator(auth, `http://${host}:${env.VITE_EMULATOR_AUTH_PORT || 9099}`, { disableWarnings: true })
-  connectDatabaseEmulator(db, host, Number(env.VITE_EMULATOR_DB_PORT || 9000))
-}
 
 export async function ensureSignedIn(): Promise<string> {
   if (auth.currentUser) return auth.currentUser.uid
